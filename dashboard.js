@@ -1,0 +1,481 @@
+// Ventana del entrenador: plan, entrenamientos, progreso, medallas y diseñador de rutas.
+
+import { GOALS, generatePlan, replan, itemStatus, swapToRecovery, advice } from "./coach.js";
+import { WORKOUTS, buildWorkout, workoutTss, stepPower } from "./workouts.js";
+import { fitnessSeries, formState, weekly, totals, records, BEST_DURATIONS, DURATION_NAMES, dayKey, parseDay, addDays } from "./analytics.js";
+import { BADGES, levelInfo, JERSEYS, FRAMES, isUnlocked, needText, nearestBadges, xpForLevel } from "./gamification.js";
+import { PROFILES, TEMPLATES, DEFAULT_SPEC, generateRoute, estimateTime, routeToGpx } from "./designer.js";
+import { lineChart, barChart, drawWorkout, ZONES, SERIES } from "./charts.js";
+import { Profile } from "./widgets.js";
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const fmtDur = (s) => {
+  const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+  return h ? `${h} h ${String(m).padStart(2, "0")}` : `${m} min`;
+};
+const num = (x, d = 0) => Number(x).toLocaleString("es-ES", { maximumFractionDigits: d, minimumFractionDigits: d });
+const DOW = ["L", "M", "X", "J", "V", "S", "D"];
+
+export class Dashboard {
+  /**
+   * app: { store, physics, settings, toast, startWorkout(id, min, plannedId), rideRoute(route, plannedId),
+   *        applyRewards(), saveSettings() }
+   */
+  constructor(app) {
+    this.app = app;
+    this.root = document.getElementById("dash");
+    this.body = document.getElementById("dashBody");
+    this.tab = "coach";
+    this.selected = null;
+    this.spec = { ...DEFAULT_SPEC, seed: Math.floor(Math.random() * 1e6) };
+    this.root.querySelectorAll("[data-dtab]").forEach((b) => b.addEventListener("click", () => this.show(b.dataset.dtab)));
+    document.getElementById("dashClose").onclick = () => this.close();
+  }
+
+  get store() { return this.app.store; }
+  get profile() { return this.store.get("profile"); }
+  get sessions() { return this.store.get("sessions"); }
+  get game() { return this.store.get("game"); }
+  get ftp() { return this.profile.ftp || 200; }
+
+  open(tab = this.tab) { this.root.classList.remove("hidden"); this.show(tab); }
+  close() { this.root.classList.add("hidden"); }
+  get isOpen() { return !this.root.classList.contains("hidden"); }
+
+  show(tab) {
+    this.tab = tab;
+    this.root.querySelectorAll("[data-dtab]").forEach((b) => b.classList.toggle("active", b.dataset.dtab === tab));
+    this.body.scrollTop = 0;
+    ({ coach: () => this.renderCoach(), workouts: () => this.renderWorkouts(), progress: () => this.renderProgress(),
+      badges: () => this.renderBadges(), designer: () => this.renderDesigner() })[tab]();
+  }
+
+  refresh() { if (this.isOpen) this.show(this.tab); }
+
+  // ================= ENTRENADOR =================
+  renderCoach() {
+    const p = this.profile, plan = this.store.get("plan");
+    const nearest = nearestBadges(this.game, this.sessions, { ...p, weight: this.app.settings.riderKg });
+    const tips = advice({ plan, sessions: this.sessions, profile: p, nearest });
+    const btn = (t) => ({
+      plan: `<button data-act="newplan" class="primary">Crear plan</button>`,
+      today: `<button data-act="start" data-id="${t.item}" class="primary">▶ Empezar ahora</button>`,
+      swap: `<button data-act="swap" data-id="${t.item}">Cambiar por recuperación</button>`,
+      replan: `<button data-act="replan">Ajustar plan</button>`,
+      ftp: `<button data-act="setftp" data-v="${t.value}">Usar ${t.value} W</button>`,
+    })[t.action] || "";
+
+    this.body.innerHTML = `
+      <div class="dgrid">
+        <div class="dcol">
+          <h3>Tu entrenador</h3>
+          ${tips.map((t) => `<div class="tip"><span class="tip-i">${t.icon}</span><div>${t.text}${t.action ? `<div class="tip-a">${btn(t)}</div>` : ""}</div></div>`).join("")}
+          <h3>Tu perfil</h3>
+          <div class="card">
+            <label>Objetivo<select id="cGoal">${Object.entries(GOALS).map(([k, g]) => `<option value="${k}" ${p.goal === k ? "selected" : ""}>${g.name}</option>`).join("")}</select></label>
+            <p class="muted">${esc(GOALS[p.goal]?.desc)}</p>
+            <label>Días que puedes entrenar</label>
+            <div class="days">${DOW.map((d, i) => `<label class="day"><input type="checkbox" value="${i + 1}" ${p.days.includes(i + 1) ? "checked" : ""}><span>${d}</span></label>`).join("")}</div>
+            <div class="grid2">
+              <label>Duración habitual<select id="cMin">${[30, 45, 60, 75, 90, 120].map((m) => `<option ${p.minutes === m ? "selected" : ""} value="${m}">${m} min</option>`).join("")}</select></label>
+              <label>FTP (W)<input type="number" id="cFtp" min="50" max="600" value="${p.ftp}"></label>
+              <label>Peso (kg)<input type="number" id="cKg" min="30" max="160" step="0.5" value="${this.app.settings.riderKg}"></label>
+              <label>Pulso máximo<input type="number" id="cHr" min="120" max="220" value="${p.maxHr}"></label>
+            </div>
+            <p class="muted">${num(p.ftp / this.app.settings.riderKg, 2)} W/kg · FTP ${esc(p.ftpSource || "")}. Si no lo sabes, deja 200 W y haz el test de rampa.</p>
+            <div class="row"><button data-act="newplan" class="primary">${plan ? "Rehacer plan desde hoy" : "Crear plan de 4 semanas"}</button></div>
+          </div>
+        </div>
+        <div class="dcol wide">
+          <h3>Plan ${plan ? `· ${esc(GOALS[plan.goal]?.name || "")}` : ""}</h3>
+          ${plan ? this.calendarHtml(plan) : `<div class="card muted">Elige tus días y tu objetivo y crea el plan.</div>`}
+          <div id="cDetail"></div>
+        </div>
+      </div>`;
+
+    // perfil
+    const save = () => { this.store.save("profile"); };
+    this.body.querySelector("#cGoal").onchange = (e) => { p.goal = e.target.value; save(); this.renderCoach(); };
+    this.body.querySelectorAll(".days input").forEach((c) => c.onchange = () => {
+      p.days = [...this.body.querySelectorAll(".days input:checked")].map((x) => +x.value);
+      p.daysPerWeek = p.days.length; save();
+    });
+    this.body.querySelector("#cMin").onchange = (e) => { p.minutes = +e.target.value; save(); };
+    this.body.querySelector("#cFtp").onchange = (e) => { p.ftp = Math.round(+e.target.value) || p.ftp; p.ftpSource = "manual"; save(); this.app.onFtpChange?.(); };
+    this.body.querySelector("#cHr").onchange = (e) => { p.maxHr = +e.target.value || p.maxHr; save(); };
+    this.body.querySelector("#cKg").onchange = (e) => { const v = +e.target.value; if (v > 30) { this.app.settings.riderKg = v; this.app.saveSettings(); } };
+
+    this.body.querySelectorAll("[data-act]").forEach((b) => b.onclick = () => this.coachAction(b.dataset.act, b.dataset));
+    this.body.querySelectorAll(".cal-item").forEach((c) => c.onclick = () => { this.selected = c.dataset.id; this.renderDetail(); });
+    if (plan) {
+      if (!this.selected) this.selected = plan.items.find((i) => itemStatus(i) === "today" || itemStatus(i) === "future")?.id;
+      this.renderDetail();
+    }
+  }
+
+  coachAction(act, data) {
+    const plan = this.store.get("plan");
+    if (act === "newplan") {
+      if (!this.profile.days.length) { this.app.toast("Marca al menos un día"); return; }
+      this.store.set("plan", plan ? replan(plan, this.profile, this.sessions) : generatePlan(this.profile, this.sessions));
+      this.selected = null;
+      this.app.toast("Plan listo 💪");
+    } else if (act === "replan") {
+      this.store.set("plan", replan(plan, this.profile, this.sessions));
+      this.app.toast("Plan ajustado");
+    } else if (act === "swap") {
+      swapToRecovery(plan, data.id, this.ftp); this.store.save("plan");
+    } else if (act === "setftp") {
+      this.profile.ftp = +data.v; this.profile.ftpSource = "estimada por el entrenador"; this.store.save("profile");
+      this.app.onFtpChange?.();
+    } else if (act === "start") {
+      this.startItem(plan.items.find((i) => i.id === data.id));
+      return;
+    } else if (act === "skip") {
+      const it = plan.items.find((i) => i.id === data.id); it.skipped = !it.skipped; this.store.save("plan");
+    }
+    this.renderCoach();
+  }
+
+  startItem(it) {
+    if (!it) return;
+    this.close();
+    if (it.kind === "workout") this.app.startWorkout(it.workoutId, it.minutes, it.id);
+    else this.app.rideRoute(generateRoute(it.spec, this.app.physics, this.ftp), it.id);
+  }
+
+  calendarHtml(plan) {
+    const start = parseDay(plan.start);
+    const today = dayKey(new Date());
+    const byDate = Object.fromEntries(plan.items.map((i) => [i.date, i]));
+    let html = `<div class="cal"><div class="cal-h"></div>${DOW.map((d) => `<div class="cal-h">${d}</div>`).join("")}`;
+    for (let w = 0; w < 4; w++) {
+      const items = plan.items.filter((i) => { const d = parseDay(i.date); return d >= addDays(start, w * 7) && d < addDays(start, w * 7 + 7); });
+      const done = items.filter((i) => i.done).length;
+      html += `<div class="cal-w">S${w + 1}<small>${w === 3 ? "descarga" : "carga"}</small><small>${done}/${items.length}</small></div>`;
+      for (let d = 0; d < 7; d++) {
+        const date = dayKey(addDays(start, w * 7 + d));
+        const it = byDate[date];
+        const cls = date === today ? " is-today" : "";
+        if (!it) { html += `<div class="cal-d${cls}"><span class="cal-n">${parseDay(date).getDate()}</span></div>`; continue; }
+        const st = itemStatus(it, today);
+        const color = it.kind === "workout" ? WORKOUTS[it.workoutId]?.color : "#26a69a";
+        const icon = { done: "✅", missed: "✖", skipped: "⏭", today: "▶", future: "" }[st];
+        html += `<div class="cal-d${cls}"><span class="cal-n">${parseDay(date).getDate()}</span>
+          <div class="cal-item st-${st} ${this.selected === it.id ? "sel" : ""}" data-id="${it.id}" style="--c:${color}">
+            <b>${icon} ${esc(it.title)}</b><small>${it.minutes} min · ${it.tss} TSS</small></div></div>`;
+      }
+    }
+    const tss = plan.items.reduce((s, i) => s + i.tss, 0);
+    return `${html}</div><p class="muted">Carga total prevista: ${tss} TSS en 4 semanas. Pulsa una sesión para ver el detalle.</p>`;
+  }
+
+  renderDetail() {
+    const box = this.body.querySelector("#cDetail");
+    const plan = this.store.get("plan");
+    const it = plan?.items.find((i) => i.id === this.selected);
+    if (!box || !it) return;
+    const st = itemStatus(it);
+    const wk = it.kind === "workout" ? buildWorkout(it.workoutId, it.minutes, this.ftp) : null;
+    const desc = it.desc || (wk ? wk.desc : "");
+    box.innerHTML = `<div class="card">
+      <h3 style="margin-top:0">${esc(it.title)} · ${parseDay(it.date).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" })}</h3>
+      <p>${esc(desc)}</p>
+      ${wk ? `<canvas class="wk-canvas" id="cWk"></canvas><div class="zones">${ZONES.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("")}</div>` : ""}
+      <p class="muted">${it.minutes} min · ${it.tss} TSS previstos${st === "done" ? " · ✅ hecha" : st === "missed" ? " · no se hizo" : ""}</p>
+      <div class="row">
+        ${st !== "done" ? `<button data-act="start" data-id="${it.id}" class="primary">▶ Empezar</button>` : ""}
+        ${st !== "done" ? `<button data-act="skip" data-id="${it.id}">${it.skipped ? "Recuperar" : "Saltar"}</button>` : ""}
+        ${it.hard && st !== "done" ? `<button data-act="swap" data-id="${it.id}">Cambiar por recuperación</button>` : ""}
+      </div></div>`;
+    if (wk) drawWorkout(box.querySelector("#cWk"), wk, this.ftp, null, stepPower);
+    box.querySelectorAll("[data-act]").forEach((b) => b.onclick = () => this.coachAction(b.dataset.act, b.dataset));
+    this.body.querySelectorAll(".cal-item").forEach((c) => c.classList.toggle("sel", c.dataset.id === this.selected));
+  }
+
+  // ================= ENTRENAMIENTOS =================
+  renderWorkouts() {
+    const mins = this._wkMin || 60;
+    this.body.innerHTML = `
+      <div class="row"><label style="flex:0 0 220px">Duración<select id="wMin">${[30, 45, 60, 75, 90, 120].map((m) => `<option ${m === mins ? "selected" : ""} value="${m}">${m} min</option>`).join("")}</select></label>
+      <p class="muted" style="flex:1">Con tu FTP de ${this.ftp} W. En los entrenamientos el rodillo va en modo ERG: la potencia la marca el entrenamiento y la ruta solo es paisaje. Ajusta la intensidad en marcha con <kbd>+</kbd> y <kbd>−</kbd>.</p></div>
+      <div class="zones">${ZONES.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("")}</div>
+      <div class="wk-grid">${Object.entries(WORKOUTS).map(([id, w]) => {
+        const wk = buildWorkout(id, mins, this.ftp);
+        return `<div class="card wk-card"><h4><i class="dot" style="background:${w.color}"></i>${w.name}</h4>
+          <canvas class="wk-canvas" data-wk="${id}"></canvas>
+          <p class="muted">${esc(w.desc)}</p>
+          <div class="row"><span class="muted">${fmtDur(wk.duration)} · ${workoutTss(wk, this.ftp)} TSS</span><span class="spacer"></span>
+          <button class="primary" data-start="${id}">▶ Empezar</button></div></div>`;
+      }).join("")}</div>`;
+    this.body.querySelector("#wMin").onchange = (e) => { this._wkMin = +e.target.value; this.renderWorkouts(); };
+    this.body.querySelectorAll("[data-wk]").forEach((c) => drawWorkout(c, buildWorkout(c.dataset.wk, mins, this.ftp), this.ftp, null, stepPower));
+    this.body.querySelectorAll("[data-start]").forEach((b) => b.onclick = () => { this.close(); this.app.startWorkout(b.dataset.start, mins, null); });
+  }
+
+  // ================= PROGRESO =================
+  renderProgress() {
+    const S = this.sessions;
+    const t = totals(S);
+    const fs = fitnessSeries(S, 90);
+    const last = fs[fs.length - 1] || { ctl: 0, atl: 0, tsb: 0 };
+    const st = formState(last.tsb);
+    const kg = this.app.settings.riderKg;
+    const tile = (l, v, u = "") => `<div class="stat"><span>${l}</span><b>${v}</b><small>${u}</small></div>`;
+    const imps = S.flatMap((s) => (s.improvements || []).map((x) => ({ ...x, date: s.date }))).reverse().slice(0, 25);
+
+    this.body.innerHTML = `
+      <div class="stats">
+        ${tile("Sesiones", t.rides)}${tile("Distancia", num(t.km, 0), "km")}${tile("Tiempo", num(t.hours, 1), "horas")}
+        ${tile("Desnivel", num(t.ascent, 0), "m")}${tile("FTP", this.ftp, `${num(this.ftp / kg, 2)} W/kg`)}
+        ${tile("Estado", `${st.icon} ${st.label}`, `forma ${Math.round(last.ctl)} · fatiga ${Math.round(last.atl)}`)}
+        ${tile("Racha", t.streak, `días (mejor: ${t.bestStreak})`)}
+      </div>
+      ${S.length ? "" : `<div class="card">Todavía no hay sesiones. Cuando termines una, aquí verás tu evolución, tus récords y tus mejoras.</div>`}
+      <div class="charts">
+        <div class="card"><h4>Horas por semana</h4><div id="chWeek"></div></div>
+        <div class="card"><h4>Forma, fatiga y frescura (90 días)</h4><div id="chFit"></div>
+          <p class="muted">Forma = carga media de 6 semanas. Fatiga = de 1 semana. Frescura = forma − fatiga: si baja mucho de −25, toca descansar.</p></div>
+        <div class="card"><h4>Curva de potencia</h4><div id="chCurve"></div></div>
+        <div class="card"><h4>Evolución del FTP</h4><div id="chFtp"></div></div>
+      </div>
+      <h3>Mejoras conseguidas</h3>
+      <div class="card">${imps.length ? `<ul class="imps">${imps.map((i) => `<li><span class="muted">${new Date(i.date).toLocaleDateString("es-ES")}</span> ${esc(i.text)}</li>`).join("")}</ul>` : `<span class="muted">Aquí aparecerán tus récords: potencia, distancia, desnivel y mejores tiempos en rutas repetidas.</span>`}</div>
+      <h3>Historial</h3>
+      <div class="card tablewrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Sesión</th><th>Tiempo</th><th>km</th><th>+m</th><th>W med.</th><th>NP</th><th>TSS</th><th></th></tr></thead><tbody>
+        ${[...S].reverse().map((s) => `<tr><td>${new Date(s.date).toLocaleDateString("es-ES")}</td><td>${esc(s.workoutId ? WORKOUTS[s.workoutId]?.name : s.route)}${s.rampResult ? ` · <b>FTP ${s.rampResult} W</b>` : ""}</td>
+          <td>${fmtDur(s.durationS)}</td><td>${num(s.distM / 1000, 1)}</td><td>${s.ascentM}</td><td>${s.avgPower}</td><td>${s.np}</td><td>${s.tss}</td>
+          <td><button class="ghost small" data-del="${s.id}" title="Borrar sesión">🗑</button></td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="row"><button id="pExport">⬇ Copia de seguridad</button><label class="file">⬆ Restaurar copia<input type="file" id="pImport" accept=".json"></label>
+      <span class="muted">${this.store.server ? "Tus datos se guardan en la carpeta data/ del PC." : "Sin servidor: los datos solo están en este navegador."}</span></div>`;
+
+    if (S.length) {
+      const wk = weekly(S, 12);
+      barChart(this.body.querySelector("#chWeek"), {
+        labels: wk.map((w) => `${w.start.getDate()}/${w.start.getMonth() + 1}`),
+        tipLabels: wk.map((w) => `Semana del ${w.start.toLocaleDateString("es-ES")} · ${w.rides} sesiones, ${num(w.km, 0)} km`),
+        values: wk.map((w) => Math.round(w.hours * 10) / 10), fmt: (v) => `${num(v, 1)} h`,
+      });
+      const lbl = fs.map((d) => { const x = parseDay(d.day); return `${x.getDate()}/${x.getMonth() + 1}`; });
+      lineChart(this.body.querySelector("#chFit"), {
+        labels: lbl, tipLabels: fs.map((d) => parseDay(d.day).toLocaleDateString("es-ES")),
+        series: [
+          { name: "Forma", values: fs.map((d) => Math.round(d.ctl)) },
+          { name: "Fatiga", values: fs.map((d) => Math.round(d.atl)) },
+          { name: "Frescura", values: fs.map((d) => Math.round(d.tsb)) },
+        ],
+      });
+      const r = records(S);
+      const since = addDays(new Date(), -30).toISOString();
+      const r30 = records(S.filter((s) => s.date >= since));
+      lineChart(this.body.querySelector("#chCurve"), {
+        labels: BEST_DURATIONS.map((d) => DURATION_NAMES[d]),
+        series: [
+          { name: "Mejor de siempre", values: BEST_DURATIONS.map((d) => r.best[d] || null), dots: true },
+          { name: "Últimos 30 días", values: BEST_DURATIONS.map((d) => r30.best[d] || null), dots: true },
+        ],
+        unit: "W", zero: false,
+      });
+      const ftpPts = S.filter((s) => s.ftp);
+      lineChart(this.body.querySelector("#chFtp"), {
+        labels: ftpPts.map((s) => new Date(s.date).toLocaleDateString("es-ES", { day: "numeric", month: "numeric" })),
+        tipLabels: ftpPts.map((s) => new Date(s.date).toLocaleDateString("es-ES")),
+        series: [{ name: "FTP", values: ftpPts.map((s) => s.rampResult || s.ftp), dots: true }],
+        unit: "W", zero: false,
+      });
+    }
+    this.body.querySelectorAll("[data-del]").forEach((b) => b.onclick = () => {
+      if (!confirm("¿Borrar esta sesión del historial? No se puede deshacer.")) return;
+      this.store.set("sessions", this.sessions.filter((s) => s.id !== b.dataset.del));
+      this.renderProgress();
+    });
+    this.body.querySelector("#pExport").onclick = () => this.store.exportAll();
+    this.body.querySelector("#pImport").onchange = async (e) => {
+      const f = e.target.files[0];
+      if (!f || !confirm("Esto sustituye todos tus datos por los de la copia. ¿Seguir?")) return;
+      try { await this.store.importAll(await f.text()); this.app.toast("Copia restaurada"); this.app.applyRewards(); this.renderProgress(); }
+      catch (err) { this.app.toast("Copia no válida: " + err.message); }
+    };
+  }
+
+  // ================= MEDALLAS =================
+  renderBadges() {
+    const g = this.game;
+    const li = levelInfo(g.xp || 0);
+    const ctx = { t: totals(this.sessions), all: this.sessions, game: g, profile: { ...this.profile, weight: this.app.settings.riderKg } };
+    const cats = [...new Set(BADGES.map((b) => b.cat))];
+    const got = BADGES.filter((b) => g.badges?.[b.id]).length;
+    const reward = (kind, list, cur) => Object.entries(list).map(([id, it]) => {
+      const ok = isUnlocked(it, g);
+      const sw = kind === "jersey" ? jerseySwatch(it) : `background:${it.color}`;
+      return `<button class="reward ${cur === id ? "sel" : ""} ${ok ? "" : "locked"}" data-${kind}="${id}" ${ok ? "" : "disabled"} title="${esc(it.name)}${ok ? "" : " · " + esc(needText(it))}">
+        <span class="sw" style="${sw}"></span><small>${esc(it.name)}</small>${ok ? "" : `<em>🔒 ${esc(needText(it))}</em>`}</button>`;
+    }).join("");
+
+    this.body.innerHTML = `
+      <div class="level card">
+        <div class="lvl-n">${li.level}</div>
+        <div style="flex:1"><b>Nivel ${li.level} · ${li.title}</b>
+          <div class="bar"><div style="width:${Math.round(li.progress * 100)}%"></div></div>
+          <span class="muted">${num(g.xp || 0)} XP · faltan ${num(li.toNext)} XP para el nivel ${li.level + 1} · ${got}/${BADGES.length} medallas</span></div>
+      </div>
+      <p class="muted">Ganas XP con cada minuto, cada 10 m de desnivel, la carga de la sesión, los récords y las medallas. Los niveles y medallas desbloquean maillots y cuadros para tu ciclista.</p>
+      <h3>Maillot</h3><div class="rewards">${reward("jersey", JERSEYS, g.jersey)}</div>
+      <h3>Cuadro</h3><div class="rewards">${reward("frame", FRAMES, g.frame)}</div>
+      ${cats.map((c) => `<h3>${c}</h3><div class="badges">${BADGES.filter((b) => b.cat === c).map((b) => {
+        const when = g.badges?.[b.id];
+        let p = 0; try { p = Math.min(1, b.progress(ctx)); } catch { /* */ }
+        return `<div class="badge ${when ? "got" : ""}"><span class="b-i">${b.icon}</span><b>${esc(b.name)}</b><small>${esc(b.desc)}</small>
+          ${when ? `<em>✔ ${new Date(when).toLocaleDateString("es-ES")} · +${b.xp} XP</em>` : `<div class="bar"><div style="width:${Math.round(p * 100)}%"></div></div><em>${Math.round(p * 100)} % · +${b.xp} XP</em>`}</div>`;
+      }).join("")}</div>`).join("")}
+      <p class="muted">XP para cada nivel: ${[2, 3, 5, 10, 15, 20].map((n) => `nivel ${n} = ${num(xpForLevel(n))}`).join(" · ")}</p>`;
+
+    this.body.querySelectorAll("[data-jersey]").forEach((b) => b.onclick = () => { g.jersey = b.dataset.jersey; this.store.save("game"); this.app.applyRewards(); this.renderBadges(); });
+    this.body.querySelectorAll("[data-frame]").forEach((b) => b.onclick = () => { g.frame = b.dataset.frame; this.store.save("game"); this.app.applyRewards(); this.renderBadges(); });
+  }
+
+  // ================= DISEÑADOR =================
+  renderDesigner() {
+    const s = this.spec;
+    const lib = this.store.get("routes");
+    this.body.innerHTML = `
+      <div class="dgrid">
+        <div class="dcol">
+          <h3>Plantillas</h3>
+          <div class="chips">${TEMPLATES.map((t, i) => `<button class="chip" data-tpl="${i}">${esc(t.label)}</button>`).join("")}</div>
+          <h3>Tu ruta</h3>
+          <div class="card">
+            <label>Nombre (opcional)<input type="text" id="dName" value="${esc(s.name)}" placeholder="Se pone solo"></label>
+            <label>Duración por</label>
+            <div class="seg"><button data-mode="distance" class="${s.mode === "distance" ? "active" : ""}">Distancia</button><button data-mode="time" class="${s.mode === "time" ? "active" : ""}">Tiempo</button></div>
+            ${s.mode === "distance"
+              ? `<label>Distancia: <b id="dKmV">${s.km}</b> km<input type="range" id="dKm" min="3" max="200" step="1" value="${s.km}"></label>`
+              : `<label>Tiempo: <b id="dMinV">${s.minutes}</b> min <span class="muted">(rodando al 75 % de tu FTP)</span><input type="range" id="dMin" min="10" max="300" step="5" value="${s.minutes}"></label>`}
+            <label>Tipo de recorrido<select id="dProf">${Object.entries(PROFILES).map(([k, p]) => `<option value="${k}" ${s.profile === k ? "selected" : ""}>${p.name} — ${p.desc}</option>`).join("")}</select></label>
+            <label>Desnivel positivo: <b id="dAscV">${s.ascent}</b> m <button class="ghost small" id="dSuggest" title="Desnivel típico para este tipo y longitud">sugerir</button>
+              <input type="range" id="dAsc" min="0" max="5000" step="10" value="${s.ascent}"></label>
+            ${["puerto", "puertos", "final"].includes(s.profile) ? `<label>Pendiente media de las subidas: <b id="dCgV">${s.climbGrade}</b> %<input type="range" id="dCg" min="3" max="12" step="0.5" value="${s.climbGrade}"></label>` : ""}
+            <label>Pendiente máxima: <b id="dMgV">${s.maxGrade}</b> %<input type="range" id="dMg" min="4" max="25" step="1" value="${s.maxGrade}"></label>
+            <label class="check"><input type="checkbox" id="dLoop" ${s.loop ? "checked" : ""} ${s.profile === "final" ? "disabled" : ""}> Circuito (acaba donde empieza)</label>
+            <div class="row"><button id="dSeed">🎲 Otra variante</button></div>
+          </div>
+        </div>
+        <div class="dcol wide">
+          <h3>Vista previa</h3>
+          <div class="card">
+            <div class="prev"><canvas id="dProfile"></canvas><svg id="dMap"></svg></div>
+            <div id="dStats" class="stats small"></div>
+            <div id="dClimbs" class="muted"></div>
+            <div class="row"><button class="primary" id="dRide">▶ Rodar ahora</button><button id="dSave">💾 Guardar en mis rutas</button><button id="dGpx">⬇ GPX</button></div>
+          </div>
+          <h3>Mis rutas</h3>
+          <div class="card">${lib.length ? `<ul class="list">${lib.map((r) => `<li><div class="row" style="margin:0"><span style="flex:1">${esc(r.name)}<small>${num(r.km, 1)} km · +${r.ascent} m · ${PROFILES[r.spec.profile]?.name || ""}</small></span>
+            <button data-ride="${r.id}" class="primary small">▶</button><button data-edit="${r.id}" class="small">Editar</button><button data-rdel="${r.id}" class="ghost small">🗑</button></div></li>`).join("")}</ul>` : `<span class="muted">Guarda aquí las rutas que te gusten para repetirlas y mejorar tu tiempo.</span>`}</div>
+        </div>
+      </div>`;
+
+    const regen = () => { clearTimeout(this._dT); this._dT = setTimeout(() => this.previewRoute(), 150); };
+    const bindRange = (id, key, lbl) => {
+      const e = this.body.querySelector(id);
+      if (!e) return;
+      e.oninput = () => { s[key] = +e.value; this.body.querySelector(lbl).textContent = e.value; regen(); };
+    };
+    bindRange("#dKm", "km", "#dKmV"); bindRange("#dMin", "minutes", "#dMinV"); bindRange("#dAsc", "ascent", "#dAscV");
+    bindRange("#dCg", "climbGrade", "#dCgV"); bindRange("#dMg", "maxGrade", "#dMgV");
+    this.body.querySelector("#dName").oninput = (e) => { s.name = e.target.value; regen(); };
+    this.body.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => { s.mode = b.dataset.mode; this.renderDesigner(); });
+    this.body.querySelector("#dProf").onchange = (e) => { s.profile = e.target.value; if (s.profile === "final") s.loop = false; this.suggestAscent(); this.renderDesigner(); };
+    this.body.querySelector("#dSuggest").onclick = () => { this.suggestAscent(); this.renderDesigner(); };
+    this.body.querySelector("#dLoop").onchange = (e) => { s.loop = e.target.checked; regen(); };
+    this.body.querySelector("#dSeed").onclick = () => { s.seed = Math.floor(Math.random() * 1e6); this.previewRoute(); };
+    this.body.querySelectorAll("[data-tpl]").forEach((b) => b.onclick = () => {
+      Object.assign(s, DEFAULT_SPEC, TEMPLATES[+b.dataset.tpl].spec, { seed: Math.floor(Math.random() * 1e6), name: "" });
+      if (s.profile === "final") s.loop = false;
+      this.renderDesigner();
+    });
+    this.body.querySelector("#dRide").onclick = () => { if (this.route) { this.close(); this.app.rideRoute(this.route, null); } };
+    this.body.querySelector("#dSave").onclick = () => this.saveRoute();
+    this.body.querySelector("#dGpx").onclick = () => {
+      if (!this.route) return;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([routeToGpx(this.route)], { type: "application/gpx+xml" }));
+      a.download = `${this.route.name.replace(/[^\w\- áéíóúñ]/gi, "").slice(0, 60) || "ruta"}.gpx`;
+      a.click();
+    };
+    const find = (id) => lib.find((r) => r.id === id);
+    this.body.querySelectorAll("[data-ride]").forEach((b) => b.onclick = () => {
+      const r = find(b.dataset.ride);
+      this.close();
+      this.app.rideRoute(generateRoute(r.spec, this.app.physics, this.ftp), null);
+    });
+    this.body.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => { this.spec = { ...find(b.dataset.edit).spec }; this.renderDesigner(); });
+    this.body.querySelectorAll("[data-rdel]").forEach((b) => b.onclick = () => {
+      if (!confirm("¿Borrar esta ruta de tu lista?")) return;
+      this.store.set("routes", lib.filter((r) => r.id !== b.dataset.rdel));
+      this.renderDesigner();
+    });
+    this.previewRoute();
+  }
+
+  suggestAscent() {
+    const s = this.spec;
+    const km = s.mode === "distance" ? s.km : (s.minutes / 60) * 27;
+    s.ascent = Math.round((km * PROFILES[s.profile].ascentPerKm) / 10) * 10;
+  }
+
+  previewRoute() {
+    let route;
+    try { route = generateRoute(this.spec, this.app.physics, this.ftp); }
+    catch (e) { this.body.querySelector("#dStats").textContent = "No se pudo generar: " + e.message; return; }
+    this.route = route;
+    const cv = this.body.querySelector("#dProfile");
+    if (!cv) return;
+    const pr = new Profile(cv);
+    pr.setRoute(route);
+    pr.draw(-1);
+    // planta
+    const svg = this.body.querySelector("#dMap");
+    let minx = Infinity, maxx = -Infinity, miny = Infinity, maxy = -Infinity;
+    for (let i = 0; i < route.n; i++) { minx = Math.min(minx, route.x[i]); maxx = Math.max(maxx, route.x[i]); miny = Math.min(miny, route.y[i]); maxy = Math.max(maxy, route.y[i]); }
+    const span = Math.max(maxx - minx, maxy - miny) || 1, pad = span * 0.06;
+    let d = "";
+    const every = Math.max(1, Math.round(route.n / 600));
+    for (let i = 0; i < route.n; i += every) d += `${d ? "L" : "M"}${(route.x[i] - minx).toFixed(0)},${(maxy - route.y[i]).toFixed(0)}`;
+    svg.setAttribute("viewBox", `${-pad} ${-pad} ${span + 2 * pad} ${span + 2 * pad}`);
+    svg.innerHTML = `<path d="${d}" fill="none" stroke="#ff5722" stroke-width="${span / 90}" stroke-linejoin="round"/>
+      <circle cx="${route.x[0] - minx}" cy="${maxy - route.y[0]}" r="${span / 45}" fill="#338ced"/>
+      <circle cx="${route.x[route.n - 1] - minx}" cy="${maxy - route.y[route.n - 1]}" r="${span / 60}" fill="#fff"/>`;
+    let mg = 0;
+    for (const g of route.grade) mg = Math.max(mg, g);
+    const t = estimateTime(route, this.app.physics, this.ftp * 0.75);
+    const tile = (l, v) => `<div class="stat"><span>${l}</span><b>${v}</b></div>`;
+    this.body.querySelector("#dStats").innerHTML =
+      tile("Distancia", `${num(route.total / 1000, 1)} km`) + tile("Desnivel", `+${Math.round(route.ascent)} m`) +
+      tile("Pend. máx.", `${num(mg * 100, 1)} %`) + tile("Tiempo estimado", fmtDur(t)) +
+      tile("Altitud", `${Math.round(route.minEle)}–${Math.round(route.maxEle)} m`);
+    const climbs = route._findClimbs();
+    this.body.querySelector("#dClimbs").innerHTML = climbs.length
+      ? "Subidas: " + climbs.map((c, i) => `<b>${i + 1}</b> km ${num(c.start / 1000, 1)}: ${num(c.length / 1000, 1)} km al ${num(c.avg * 100, 1)} %`).join(" · ")
+      : "Sin subidas largas.";
+  }
+
+  saveRoute() {
+    if (!this.route) return;
+    const r = this.route;
+    // se guarda como distancia fija para que siempre salga idéntica aunque cambie tu FTP
+    const spec = { ...this.spec, mode: "distance", km: Math.round(r.total / 100) / 10, name: r.name };
+    const lib = this.store.get("routes");
+    lib.unshift({ id: `r${Date.now()}`, name: r.name, km: r.total / 1000, ascent: Math.round(r.ascent), spec, created: new Date().toISOString() });
+    this.store.set("routes", lib);
+    this.app.toast("Ruta guardada");
+    this.renderDesigner();
+  }
+}
+
+export function jerseySwatch(it) {
+  if (it.pattern === "dots") return `background:radial-gradient(circle, ${it.accent} 28%, transparent 30%) 0 0/10px 10px, ${it.base}`;
+  if (it.pattern === "stripes") return `background:repeating-linear-gradient(0deg, ${it.base} 0 6px, ${it.accent} 6px 9px)`;
+  if (it.pattern === "rainbow") return "background:linear-gradient(#fff 0 30%, #1565c0 30% 40%, #e53935 40% 50%, #111 50% 60%, #fdd835 60% 70%, #43a047 70% 80%, #fff 80%)";
+  return `background:${it.base}`;
+}

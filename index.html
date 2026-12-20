@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0e141c">
+  <title>PedalSim · Rodillo virtual</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='25' cy='70' r='20' fill='none' stroke='%23ff5722' stroke-width='8'/><circle cx='75' cy='70' r='20' fill='none' stroke='%23ff5722' stroke-width='8'/><path d='M25 70 L45 35 L75 70 M45 35 L65 35' stroke='%23ff5722' stroke-width='8' fill='none'/></svg>">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="style.css?v=20261220b">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+  <div id="scene"></div>
+
+  <!-- Datos principales -->
+  <header id="hud">
+    <div class="tile big"><span class="lbl">Potencia</span><span class="val" id="hPower">0</span><span class="unit">W</span></div>
+    <div class="tile"><span class="lbl">Cadencia</span><span class="val" id="hCad">0</span><span class="unit">rpm</span></div>
+    <div class="tile"><span class="lbl">Velocidad</span><span class="val" id="hSpeed">0.0</span><span class="unit">km/h</span></div>
+    <div class="tile"><span class="lbl">Pendiente</span><span class="val" id="hGrade">0.0</span><span class="unit">%</span></div>
+    <div class="tile t-hr"><span class="lbl">Pulso</span><span class="val" id="hHr">--</span><span class="unit">ppm</span></div>
+    <div class="tile"><span class="lbl">Distancia</span><span class="val" id="hDist">0.00</span><span class="unit" id="hDistTot">/ 0 km</span></div>
+    <div class="tile"><span class="lbl">Tiempo</span><span class="val" id="hTime">0:00</span><span class="unit" id="hAvg">media 0 W</span></div>
+    <div class="tile t-asc"><span class="lbl">Desnivel</span><span class="val" id="hAsc">0</span><span class="unit">m +</span></div>
+  </header>
+
+  <div id="climb" class="card hidden"></div>
+
+  <!-- Entrenamiento en curso -->
+  <aside id="wkHud" class="hidden">
+    <div class="wk-top"><b id="wkName">Entrenamiento</b><span id="wkLeft" class="muted"></span></div>
+    <div class="wk-step"><span id="wkStep">Calentamiento</span><b id="wkTarget">0 W</b></div>
+    <div class="wk-step"><span class="muted">Quedan en este bloque</span><b id="wkStepLeft">0:00</b></div>
+    <div class="muted" id="wkNext"></div>
+    <canvas id="wkCanvas" class="wk-canvas"></canvas>
+    <div class="row">
+      <button id="wkMinus" title="Intensidad −5 % (tecla −)">−5 %</button>
+      <span id="wkInt">100 %</span>
+      <button id="wkPlus" title="Intensidad +5 % (tecla +)">+5 %</button>
+      <button id="wkSkip" title="Saltar bloque">⏭</button>
+      <button id="wkStop" class="ghost" title="Dejar el entrenamiento y seguir rodando libre">✕</button>
+    </div>
+  </aside>
+
+  <!-- Cambio -->
+  <aside id="gear">
+    <button class="gbtn" id="gUp" title="Más duro (↑, AvPág, RB)">▲</button>
+    <div class="gear-label" id="gLabel">50×17</div>
+    <div class="gear-sub" id="gPos">7 / 20</div>
+    <div class="gear-sub" id="gDev">6,2 m</div>
+    <div class="gear-bar"><div id="gBar"></div></div>
+    <button class="gbtn" id="gDown" title="Más blando (↓, RePág, LB)">▼</button>
+    <div class="gear-target" id="gTarget">ERG 0 W</div>
+  </aside>
+
+  <!-- Barra inferior -->
+  <footer id="bottom">
+    <div id="controls">
+      <button id="btnStart" class="primary"><span class="ic">▶</span><span class="tx"> Empezar</span></button>
+      <button id="btnEnd" title="Terminar y guardar la sesión"><span class="ic">⏹</span><span class="tx"> Terminar</span></button>
+      <button id="btnCoach" title="Entrenador, progreso, medallas y diseñador (T)"><span class="ic">🏆</span><span class="tx"> Entrenador</span></button>
+      <button id="lvlPill" class="pill lvl" title="Tu nivel y medallas"><b id="lvlN">1</b><span class="lvlbar"><i id="lvlBar"></i></span></button>
+      <button id="btnCam" title="Cambiar cámara (C)"><span class="ic">🎥</span><span class="tx"> Persecución</span></button>
+      <button id="btnProfile" title="Perfil completo o próximos 3 km (P)">⛰ Ruta completa</button>
+      <span id="connPill" class="pill">Simulado</span>
+      <span class="spacer"></span>
+      <button id="btnHelp" title="Atajos (H)">⌨</button>
+      <button id="btnMenu" title="Menú (M)"><span class="ic">☰</span><span class="tx"> Menú</span></button>
+    </div>
+    <canvas id="profile"></canvas>
+  </footer>
+  <div id="minimap"></div>
+
+  <!-- Panel lateral -->
+  <nav id="panel" class="open">
+    <div class="panel-head">
+      <strong>PedalSim</strong>
+      <button id="btnClose" class="ghost">✕</button>
+    </div>
+    <div class="tabs">
+      <button data-tab="tRoute" class="active">Ruta</button>
+      <button data-tab="tTrainer">Rodillo</button>
+      <button data-tab="tSettings">Ajustes</button>
+      <button data-tab="tMobile">Móvil</button>
+      <button data-tab="tLog">Registro</button>
+    </div>
+
+    <section id="tRoute" class="tab active">
+      <div id="routeInfo" class="card"></div>
+      <label class="file">📂 Abrir GPX / TCX<input type="file" id="fileInput" accept=".gpx,.tcx,application/gpx+xml"></label>
+      <p class="muted">También puedes arrastrar el archivo a la ventana. En Strava: abre una ruta → ⋯ → Exportar GPX.</p>
+      <button id="btnDemo">Cargar ruta de demostración</button>
+      <div class="row">
+        <label>Empezar en el km <input type="number" id="startKm" min="0" step="0.5" value="0"></label>
+        <button id="btnRestart">↺ Volver a empezar</button>
+      </div>
+
+      <h3>Strava</h3>
+      <div id="stravaBox" class="card">Comprobando…</div>
+      <div id="stravaLists" class="hidden">
+        <div class="tabs small">
+          <button data-slist="routes" class="active">Mis rutas</button>
+          <button data-slist="activities">Actividades</button>
+          <button data-slist="segments">Segmentos ★</button>
+        </div>
+        <ul id="stravaList" class="list"></ul>
+      </div>
+    </section>
+
+    <section id="tTrainer" class="tab">
+      <div class="card">
+        <p><strong>Rodillo Bluetooth</strong></p>
+        <label>Cómo conectar
+          <select id="connKind">
+            <option value="bkool">Bkool directa, sin QZ (experimental)</option>
+            <option value="ftms">A través de QZ u otro rodillo FTMS</option>
+          </select></label>
+        <p id="connHelp" class="muted"></p>
+        <div class="row">
+          <button id="btnConnect" class="primary">🔗 Conectar rodillo</button>
+          <button id="btnDisconnect" disabled>Desconectar</button>
+        </div>
+        <label class="check"><input type="checkbox" id="showAll"> Mostrar todos los dispositivos (si no aparece)</label>
+        <button id="btnHr">❤ Conectar pulsómetro aparte</button>
+        <p id="btNote" class="muted"></p>
+      </div>
+      <div class="card" id="mockBox">
+        <p><strong>Rodillo simulado</strong> <span class="muted">(se usa mientras no conectes uno real)</span></p>
+        <label>Cadencia: <b id="mockCadVal">0</b> rpm <span class="muted">(W / S, X = dejar de pedalear)</span>
+          <input type="range" id="mockCad" min="0" max="130" value="0"></label>
+        <label>Potencia en modos SIM: <b id="mockPowVal">180</b> W
+          <input type="range" id="mockPow" min="0" max="600" step="5" value="180"></label>
+        <label class="check"><input type="checkbox" id="autopilot"> Piloto automático (pedalea y cambia solo)</label>
+      </div>
+    </section>
+
+    <section id="tSettings" class="tab">
+      <label>Modo de control
+        <select id="sMode"></select></label>
+      <p class="muted" id="modeHelp"></p>
+      <label>Dificultad de las pendientes: <b id="sDiffVal">100</b> %
+        <input type="range" id="sDiff" min="25" max="150" step="5" value="100"></label>
+      <div class="grid2">
+        <label>Tu peso (kg)<input type="number" id="sRider" min="30" max="160" step="0.5"></label>
+        <label>Peso bici (kg)<input type="number" id="sBike" min="5" max="25" step="0.5"></label>
+        <label>CdA (aire)<input type="number" id="sCda" min="0.2" max="0.6" step="0.01"></label>
+        <label>Crr (rodadura)<input type="number" id="sCrr" min="0.002" max="0.012" step="0.0005"></label>
+        <label>Potencia mín. ERG (W)<input type="number" id="sMinP" min="0" max="150" step="5"></label>
+        <label>Potencia máx. ERG (W)<input type="number" id="sMaxP" min="200" max="2000" step="10"></label>
+      </div>
+      <h3>Desarrollos</h3>
+      <label>Transmisión<select id="sGears"></select></label>
+      <div class="grid2">
+        <label>Rueda (perímetro, m)<input type="number" id="sWheel" min="1.8" max="2.4" step="0.005"></label>
+        <label>Ref. modo SIM (plato/piñón)<input type="text" id="sRef" placeholder="50/19"></label>
+      </div>
+      <label class="check"><input type="checkbox" id="sSeq"> Cambio secuencial (2 botones recorren todas las marchas)</label>
+      <h3>Otros</h3>
+      <label class="check"><input type="checkbox" id="sLoop"> Repetir la ruta al llegar a meta</label>
+      <p class="muted">El maillot y el cuadro se eligen en 🏆 Entrenador → Medallas.</p>
+      <button id="btnResetSettings" class="ghost">Restablecer ajustes</button>
+    </section>
+
+    <section id="tMobile" class="tab">
+      <h3>📱 Mando desde el móvil</h3>
+      <div id="mobileInfo" class="card"><p class="muted">Comprobando…</p></div>
+      <p class="muted">Cambia marchas, empieza/pausa, cambia la cámara y ajusta el entrenamiento desde el teléfono, y ve tus datos en grande.
+      El móvil tiene que estar en la misma wifi que este PC.</p>
+      <p class="muted"><b>iPhone:</b> abre el enlace en Safari → botón Compartir → «Añadir a pantalla de inicio». Quedará como una app a pantalla completa.</p>
+      <p class="muted">Si el móvil no carga la página, Windows puede estar bloqueándola: la primera vez que arrancas con el mando, acepta el aviso del Firewall para <i>redes privadas</i>.</p>
+    </section>
+
+    <section id="tLog" class="tab">
+      <div class="row"><button id="btnTcx">⬇ Descargar sesión (TCX)</button><button id="btnClearLog" class="ghost">Limpiar</button></div>
+      <ul id="log" class="log"></ul>
+    </section>
+  </nav>
+
+  <div id="help" class="modal hidden">
+    <div class="card">
+      <h2>Atajos</h2>
+      <table>
+        <tr><td><kbd>Espacio</kbd></td><td>Empezar / pausar</td></tr>
+        <tr><td><kbd>↑</kbd> <kbd>→</kbd> <kbd>AvPág</kbd> <kbd>E</kbd></td><td>Marcha más dura</td></tr>
+        <tr><td><kbd>↓</kbd> <kbd>←</kbd> <kbd>RePág</kbd> <kbd>D</kbd></td><td>Marcha más blanda</td></tr>
+        <tr><td><kbd>Q</kbd> / <kbd>A</kbd></td><td>Plato grande / pequeño</td></tr>
+        <tr><td><kbd>W</kbd> / <kbd>S</kbd> / <kbd>X</kbd></td><td>Rodillo simulado: más / menos cadencia / parar</td></tr>
+        <tr><td><kbd>C</kbd></td><td>Cambiar cámara</td></tr>
+        <tr><td><kbd>P</kbd></td><td>Perfil: ruta completa o próximos 3 km</td></tr>
+        <tr><td><kbd>M</kbd></td><td>Mostrar / ocultar menú</td></tr>
+        <tr><td><kbd>F</kbd></td><td>Pantalla completa</td></tr>
+        <tr><td><kbd>T</kbd></td><td>Entrenador, progreso, medallas y diseñador</td></tr>
+        <tr><td><kbd>+</kbd> / <kbd>−</kbd></td><td>Entrenamiento: subir / bajar la intensidad un 5 %</td></tr>
+        <tr><td>Mando</td><td>RB/LB marchas · RT/LT plato · A empezar · Y cámara</td></tr>
+      </table>
+      <p class="muted">Un pasador de diapositivas Bluetooth (envía AvPág/RePág) sirve como cambio en el manillar.</p>
+      <button id="btnHelpClose" class="primary">Entendido</button>
+    </div>
+  </div>
+
+  <div id="finish" class="modal hidden">
+    <div class="card finish-card">
+      <h2 id="finishTitle">🏁 ¡Sesión terminada!</h2>
+      <div id="finishStats"></div>
+      <div id="finishRewards"></div>
+      <div class="row"><button id="btnFinishTcx" class="primary">⬇ Descargar TCX</button><button id="btnFinishProgress">Ver mi progreso</button><button id="btnFinishClose">Cerrar</button></div>
+    </div>
+  </div>
+
+  <!-- Entrenador, progreso, medallas, diseñador -->
+  <div id="dash" class="dash hidden">
+    <div class="dash-head">
+      <strong>🏆 PedalSim</strong>
+      <div class="tabs dtabs">
+        <button data-dtab="coach">Entrenador</button>
+        <button data-dtab="workouts">Entrenamientos</button>
+        <button data-dtab="progress">Progreso</button>
+        <button data-dtab="badges">Medallas</button>
+        <button data-dtab="designer">Diseñador de rutas</button>
+      </div>
+      <button id="dashClose" class="ghost">✕</button>
+    </div>
+    <div id="dashBody"></div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="main.js?v=20261220b"></script>
+</body>
+</html>
