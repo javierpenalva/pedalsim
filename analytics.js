@@ -201,3 +201,13 @@ export function totals(sessions) {
   t.streak = prev === today || prev === yest ? run : 0;
   return t;
 }
+
+/** Resumen de una semana comparado con la anterior (offset 0 = esta semana, 1 = la pasada) */
+export function weekSummary(sessions, offset = 0, now = new Date()) {
+  const w = weekly(sessions, offset + 2, now);
+  const cur = w[w.length - 1 - offset], prev = w[w.length - 2 - offset];
+  const inWeek = sessions.filter((s) => { const d = new Date(s.date); return d >= cur.start && d < addDays(cur.start, 7); });
+  const best = inWeek.reduce((b, s) => (!b || (s.best?.[1200] || 0) > (b.best?.[1200] || 0) ? s : b), null);
+  const longest = inWeek.reduce((b, s) => (!b || s.durationS > b.durationS ? s : b), null);
+  return { cur, prev, sessions: inWeek, best20: best?.best?.[1200] || 0, longest };
+}

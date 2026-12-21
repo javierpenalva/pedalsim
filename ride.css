@@ -215,3 +215,15 @@ body.riding .ctrl .pp { width: 58px; height: 58px; border-radius: 50%; padding: 
   #ride .r-big .num { font-size: 46px; }
   .r-big { max-width: 560px; }
 }
+
+/* Rival fantasma */
+#ride .r-chips .ghost-chip { border-color: rgba(127, 211, 255, 0.35); }
+#ride .r-chips .ghost-chip.ahead b { color: var(--ok); }
+#ride .r-chips .ghost-chip.behind b { color: #ff8a80; }
+.ghost-line { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.ghost-line .num { font-size: 28px; }
+.ghost-line .num.ahead { color: var(--ok); }
+.ghost-line .num.behind { color: #ff8a80; }
+.ghost-line button { margin-left: auto; }
+#ride .r-chips .warm-chip { font: inherit; font-size: 13px; cursor: pointer; border-color: rgba(217, 194, 46, 0.45); }
+#ride .r-chips .warm-chip b { color: var(--warn); }

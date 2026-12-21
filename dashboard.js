@@ -1,13 +1,15 @@
 // Ventana del entrenador: plan, entrenamientos, progreso, medallas y diseñador de rutas.
 
-import { GOALS, generatePlan, replan, itemStatus, swapToRecovery, advice } from "./coach.js?v=20261221d";
-import { WORKOUTS, buildWorkout, workoutTss, stepPower } from "./workouts.js?v=20261221d";
-import { fitnessSeries, formState, weekly, totals, records, BEST_DURATIONS, DURATION_NAMES, dayKey, parseDay, addDays } from "./analytics.js?v=20261221d";
-import { BADGES, levelInfo, JERSEYS, FRAMES, isUnlocked, needText, nearestBadges, xpForLevel } from "./gamification.js?v=20261221d";
-import { PROFILES, TEMPLATES, DEFAULT_SPEC, generateRoute, estimateTime, routeToGpx } from "./designer.js?v=20261221d";
-import { lineChart, barChart, drawWorkout, ZONES, SERIES } from "./charts.js?v=20261221d";
-import { Profile } from "./widgets.js?v=20261221d";
-import { trackIds } from "./export.js?v=20261221d";
+import { GOALS, generatePlan, replan, itemStatus, swapToRecovery, advice } from "./coach.js?v=20261221f";
+import { WORKOUTS, buildWorkout, workoutTss, stepPower } from "./workouts.js?v=20261221f";
+import { weekSummary, fitnessSeries, formState, weekly, totals, records, BEST_DURATIONS, DURATION_NAMES, dayKey, parseDay, addDays } from "./analytics.js?v=20261221f";
+import { BADGES, levelInfo, JERSEYS, FRAMES, isUnlocked, needText, nearestBadges, xpForLevel } from "./gamification.js?v=20261221f";
+import { PROFILES, TEMPLATES, DEFAULT_SPEC, generateRoute, estimateTime, routeToGpx } from "./designer.js?v=20261221f";
+import { lineChart, barChart, drawWorkout, ZONES, SERIES } from "./charts.js?v=20261221f";
+import { Profile } from "./widgets.js?v=20261221f";
+import { trackIds } from "./export.js?v=20261221f";
+import { CLIMBS, climbKms, climbMax, climbRoute } from "./climbs.js?v=20261221f";
+import { gcol, hms } from "./pages.js?v=20261221f";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fmtDur = (s) => {
@@ -48,10 +50,107 @@ export class Dashboard {
     this.root.querySelectorAll("[data-dtab]").forEach((b) => b.classList.toggle("active", b.dataset.dtab === tab));
     this.body.scrollTop = 0;
     ({ coach: () => this.renderCoach(), workouts: () => this.renderWorkouts(), progress: () => this.renderProgress(),
-      badges: () => this.renderBadges(), designer: () => this.renderDesigner() })[tab]();
+      badges: () => this.renderBadges(), designer: () => this.renderDesigner(), climbs: () => this.renderClimbs() })[tab]();
   }
 
   refresh() { if (this.isOpen) this.show(this.tab); }
+
+  // ================= RESUMEN SEMANAL =================
+  weekCard() {
+    const S = this.sessions;
+    if (!S.length) return "";
+    const today = new Date();
+    // el lunes y el martes, si esta semana aún no hay nada, se enseña la pasada
+    const thisW = weekSummary(S, 0, today);
+    const off = !thisW.cur.rides && [1, 2].includes(today.getDay()) ? 1 : 0;
+    const w = off ? weekSummary(S, 1, today) : thisW;
+    const c = w.cur, p = w.prev;
+    const delta = (a, b, fmt) => {
+      if (!b) return "";
+      const d = a - b;
+      if (Math.abs(d) < 1e-9) return `<small class="muted">igual</small>`;
+      return `<small class="${d > 0 ? "up" : "down"}">${d > 0 ? "▲" : "▼"} ${fmt(Math.abs(d))}</small>`;
+    };
+    const h = (x) => `${Math.floor(x)} h ${String(Math.round((x % 1) * 60)).padStart(2, "0")} min`;
+    const end = addDays(c.start, 6);
+    const days = [0, 1, 2, 3, 4, 5, 6].map((i) => {
+      const d = addDays(c.start, i);
+      const done = w.sessions.some((s) => dayKey(s.date) === dayKey(d));
+      return `<i class="wd ${done ? "on" : ""}" title="${d.toLocaleDateString("es-ES", { weekday: "long" })}">${"LMXJVSD"[i]}</i>`;
+    }).join("");
+    return `<h3>${off ? "La semana pasada" : "Esta semana"} <small class="muted">${c.start.getDate()}/${c.start.getMonth() + 1} – ${end.getDate()}/${end.getMonth() + 1}</small></h3>
+      <div class="card week-card">
+        <div class="wdays">${days}</div>
+        <div class="week-stats">
+          <div><span class="lbl">Salidas</span><b>${c.rides}</b>${delta(c.rides, p.rides, (x) => x)}</div>
+          <div><span class="lbl">Tiempo</span><b>${h(c.hours)}</b>${delta(c.hours, p.hours, (x) => h(x))}</div>
+          <div><span class="lbl">Distancia</span><b>${num(c.km, 1)} km</b>${delta(c.km, p.km, (x) => `${num(x, 1)} km`)}</div>
+          <div><span class="lbl">Desnivel</span><b>${num(c.ascent, 0)} m</b>${delta(c.ascent, p.ascent, (x) => `${num(x, 0)} m`)}</div>
+          <div><span class="lbl">Carga (TSS)</span><b>${Math.round(c.tss)}</b>${delta(c.tss, p.tss, (x) => Math.round(x))}</div>
+          <div><span class="lbl">Mejor 20 min</span><b>${w.best20 ? `${w.best20} W` : "--"}</b></div>
+        </div>
+        <p class="muted">${!c.rides ? "Todavía no has rodado esta semana." : p.rides ? `Comparado con la semana anterior (${p.rides} ${p.rides === 1 ? "salida" : "salidas"}).` : "La semana anterior no hubo salidas."}${w.longest ? ` La más larga: ${esc(w.longest.route || "")}, ${fmtDur(w.longest.durationS)}.` : ""}</p>
+      </div>`;
+  }
+
+  // ================= PUERTOS =================
+  /** Mejor tiempo terminado en cada ruta (por nombre) */
+  bestTimes() {
+    const best = {};
+    for (const x of this.sessions) if (x.completed && x.route) best[x.route] = Math.min(best[x.route] ?? Infinity, x.durationS);
+    return best;
+  }
+
+  renderClimbs() {
+    const best = this.bestTimes();
+    const kg = this.app.settings.riderKg || 75;
+    const P = Math.round(this.ftp * 0.85);
+    const mini = (c) => {
+      const kms = climbKms(c);
+      const W = 300, H = 56, total = c.len;
+      let x = 0, e = 0;
+      const top = c.gain;
+      return `<svg class="climb-mini" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${kms.map((k) => {
+        const x0 = (x / total) * W, x1 = ((x + k.len) / total) * W;
+        const y0 = H - (e / top) * (H - 4), e1 = e + k.len * 10 * k.pct, y1 = H - (e1 / top) * (H - 4);
+        x += k.len; e = e1;
+        return `<path d="M${x0.toFixed(1)},${H} L${x0.toFixed(1)},${y0.toFixed(1)} L${x1.toFixed(1)},${y1.toFixed(1)} L${x1.toFixed(1)},${H}Z" fill="${gcol(k.pct / 100)}" stroke="var(--surface)" stroke-width="1"/>`;
+      }).join("")}</svg>`;
+    };
+    this.body.innerHTML = `
+      <h3>Puertos famosos</h3>
+      <p class="muted">Perfil kilómetro a kilómetro como el real (aproximado); la carretera del 3D es inventada. Tiempo estimado a ${P} W (85 % de tu FTP, ${num(P / kg, 1)} W/kg).</p>
+      <div class="wk-grid">${CLIMBS.map((c) => {
+        const name = `${c.name} (${c.from})`;
+        const est = c._est ?? (c._est = null);
+        return `<div class="card climb-card">
+          <div class="climb-head"><h4>${esc(c.name)}</h4><span class="muted">${esc(c.from)} · ${esc(c.region)}</span></div>
+          ${mini(c)}
+          <div class="climb-stats"><span><b>${num(c.len, 1)}</b> km</span><span><b>${num((c.gain / c.len) / 10, 1)}</b> %</span><span><b>+${c.gain}</b> m</span><span>máx <b>${num(climbMax(c), 0)}</b> %</span></div>
+          <p class="muted">${esc(c.note)}</p>
+          <div class="row"><button class="primary" data-climb="${c.id}">Subir</button>
+            <span class="muted" data-est="${c.id}">${est ? `≈ ${hms(est)}` : ""}</span>
+            ${best[name] ? `<span class="climb-best">Tu mejor: <b>${hms(best[name])}</b></span>` : ""}</div>
+        </div>`;
+      }).join("")}</div>`;
+    this.body.querySelectorAll("[data-climb]").forEach((b) => b.onclick = () => {
+      const c = CLIMBS.find((x) => x.id === b.dataset.climb);
+      this.close();
+      this.app.rideRoute(climbRoute(c), null);
+    });
+    // tiempos estimados, poco a poco para no bloquear
+    const pending = CLIMBS.filter((c) => !c._est || c._estP !== P);
+    const next = () => {
+      const c = pending.shift();
+      if (!c || this.tab !== "climbs") return;
+      c._est = estimateTime(climbRoute(c), this.app.physics, P);
+      c._estP = P;
+      const el = this.body.querySelector(`[data-est="${c.id}"]`);
+      if (el) el.textContent = `≈ ${hms(c._est)}`;
+      setTimeout(next, 0);
+    };
+    setTimeout(next, 50);
+  }
 
   // ================= ENTRENADOR =================
   renderCoach() {
@@ -69,6 +168,7 @@ export class Dashboard {
     this.body.innerHTML = `
       <div class="dgrid">
         <div class="dcol">
+          ${this.weekCard()}
           <h3>Tu entrenador</h3>
           ${tips.map((t) => `<div class="tip"><span class="tip-i" style="background:${t.icon || "var(--line)"}"></span><div>${t.text}${t.action ? `<div class="tip-a">${btn(t)}</div>` : ""}</div></div>`).join("")}
           <h3>Tu perfil</h3>

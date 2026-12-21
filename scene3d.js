@@ -601,6 +601,42 @@ export class Scene3D {
     }
   }
 
+  /** Rival fantasma: distancia en metros (null para quitarlo) */
+  setGhost(d) { this.ghostDist = d; }
+
+  _updateGhost(dt, dist) {
+    const gd = this.ghostDist;
+    const show = gd != null && this.route && Math.abs(gd - dist) < 400;
+    if (!show) { if (this.ghost) this.ghost.group.visible = false; return; }
+    if (!this.ghost) {
+      this.ghost = new Rider("#7fd3ff");
+      this.ghost.group.traverse((o) => {
+        if (!o.material) return;
+        o.material = o.material.clone();
+        o.material.transparent = true;
+        o.material.opacity = 0.42;
+        o.material.depthWrite = false;
+        o.material.color?.set("#9fdcff");
+        o.material.emissive?.set("#1d4f73");
+      });
+      this.scene.add(this.ghost.group);
+    }
+    const r = this.route;
+    const d = Math.max(0, Math.min(r.total, gd));
+    const h = r.headingAt(d, 4);
+    const p = this._p(d, 0.25), a = this._p(d + 2.5, 0.25);
+    // carril de al lado (más al centro de la carretera)
+    p.x += Math.cos(h) * 0.7; p.z += Math.sin(h) * 0.7;
+    a.x += Math.cos(h) * 0.7; a.z += Math.sin(h) * 0.7;
+    const g = this.ghost.group;
+    g.visible = true;
+    g.position.copy(p);
+    g.lookAt(a);
+    const v = this._ghostLast != null ? Math.max(0, (gd - this._ghostLast) / Math.max(dt, 1e-3)) : 0;
+    this._ghostLast = gd;
+    this.ghost.animate(dt, v > 0.5 ? 85 : 0, v);
+  }
+
   /** Llamar en cada fotograma */
   update(dt, dist, speed, cadence) {
     if (!this.route) { this.renderer.render(this.scene, this.camera); return; }
@@ -617,6 +653,7 @@ export class Scene3D {
     rg.position.copy(pos);
     rg.lookAt(ahead);
     this.rider.animate(dt, cadence, speed);
+    this._updateGhost(dt, dist);
 
     this._updateTiles(pos.x, pos.z);
 

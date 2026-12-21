@@ -9,8 +9,8 @@
   <title>PedalSim · Rodillo virtual</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='25' cy='70' r='20' fill='none' stroke='%23ff5722' stroke-width='8'/><circle cx='75' cy='70' r='20' fill='none' stroke='%23ff5722' stroke-width='8'/><path d='M25 70 L45 35 L75 70 M45 35 L65 35' stroke='%23ff5722' stroke-width='8' fill='none'/></svg>">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=20261221d">
-  <link rel="stylesheet" href="ride.css?v=20261221d">
+  <link rel="stylesheet" href="style.css?v=20261221f">
+  <link rel="stylesheet" href="ride.css?v=20261221f">
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script type="importmap">
     { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
@@ -44,6 +44,8 @@
             <span class="gpill" id="rGrade">0,0 %</span>
             <span class="chip" id="rHrChip"><b id="rHr">--</b> ppm</span>
             <span class="chip">Quedan <b id="rLeft">0</b> km</span>
+            <span class="chip ghost-chip hidden" id="rGhost" title="Rival fantasma"></span>
+            <button class="chip warm-chip hidden" id="rWarm" title="Pulsa para saltarte el calentamiento">Calentando <b id="rWarmT">5:00</b> · Saltar</button>
           </div>
         </div>
         <div class="r-card" id="rCard">
@@ -89,6 +91,11 @@
             <div class="bar"><i id="rtBar"></i></div>
           </div>
           <svg id="rtProfile" class="chart" height="132"></svg>
+          <div class="sec ghost-sec hidden" id="rtGhostBox">
+            <span class="lbl">Rival fantasma · <span id="rtGhostWho"></span></span>
+            <div class="ghost-line"><b class="num" id="rtGhostGap">--</b><span id="rtGhostSub" class="muted"></span>
+              <button class="ghost small" id="btnGhostOff">Quitar</button></div>
+          </div>
           <div class="sec grid">
             <div><span class="lbl">Recorrido</span><b class="num"><span id="rtDone">0</span><span class="unit">km</span></b></div>
             <div><span class="lbl">Subido</span><b class="num"><span id="rtUp">0</span><span class="unit">m</span></b></div>
@@ -257,6 +264,8 @@
       <label class="check"><input type="checkbox" id="sSeq"> Cambio secuencial (2 botones recorren todas las marchas)</label>
       <h3>Otros</h3>
       <label class="check"><input type="checkbox" id="sLoop"> Repetir la ruta al llegar a meta</label>
+      <label class="check"><input type="checkbox" id="sWarm"> Calentamiento automático: 5 min suaves al empezar una ruta</label>
+      <label class="check"><input type="checkbox" id="sVoice"> Avisos de voz (subidas, rampas, último kilómetro, meta)</label>
       <p class="muted">El maillot y el cuadro se eligen en Entrenador → Medallas.</p>
       <div class="row"><button id="btnKeys">Atajos de teclado</button><button id="btnResetSettings" class="ghost">Restablecer ajustes</button></div>
     </section>
@@ -317,6 +326,7 @@
         <button data-dtab="workouts">Entrenamientos</button>
         <button data-dtab="progress">Progreso</button>
         <button data-dtab="badges">Medallas</button>
+        <button data-dtab="climbs">Puertos</button>
         <button data-dtab="designer">Diseñador de rutas</button>
       </div>
       <button id="dashClose" class="ghost">✕</button>
@@ -326,6 +336,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="main.js?v=20261221d"></script>
+  <script type="module" src="main.js?v=20261221f"></script>
 </body>
 </html>

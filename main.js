@@ -1,20 +1,23 @@
 // PedalSim: une todas las piezas (ruta, física, rodillo, 3D, interfaz).
 
-import { Route, parseTrackFile, demoRoute } from "./route.js?v=20261221d";
-import { Physics, Gearbox, GEAR_PRESETS } from "./physics.js?v=20261221d";
-import { Simulator, MODES, LEVEL_MIN, LEVEL_MAX } from "./simulator.js?v=20261221d";
-import { FtmsTrainer, BkoolTrainer, HeartRateMonitor, MockTrainer, bluetoothAvailable } from "./trainers.js?v=20261221d";
-import { MiniMap, Recorder } from "./widgets.js?v=20261221d";
-import { RideUI } from "./pages.js?v=20261221d";
-import { store } from "./store.js?v=20261221d";
-import { WorkoutPlayer, buildWorkout, stepPower } from "./workouts.js?v=20261221d";
-import { summarize, improvements } from "./analytics.js?v=20261221d";
-import { award, levelInfo, JERSEYS, FRAMES } from "./gamification.js?v=20261221d";
-import { linkSession, fullWeeks } from "./coach.js?v=20261221d";
-import { generateRoute } from "./designer.js?v=20261221d";
-import { Dashboard } from "./dashboard.js?v=20261221d";
-import { drawWorkout } from "./charts.js?v=20261221d";
-import { saveTrack, loadTrack, deliverTCX, stravaUploadStatus, uploadToStrava } from "./export.js?v=20261221d";
+import { Route, parseTrackFile, demoRoute } from "./route.js?v=20261221f";
+import { Physics, Gearbox, GEAR_PRESETS } from "./physics.js?v=20261221f";
+import { Simulator, MODES, LEVEL_MIN, LEVEL_MAX } from "./simulator.js?v=20261221f";
+import { FtmsTrainer, BkoolTrainer, HeartRateMonitor, MockTrainer, bluetoothAvailable } from "./trainers.js?v=20261221f";
+import { MiniMap, Recorder } from "./widgets.js?v=20261221f";
+import { RideUI } from "./pages.js?v=20261221f";
+import { store } from "./store.js?v=20261221f";
+import { WorkoutPlayer, buildWorkout, stepPower } from "./workouts.js?v=20261221f";
+import { summarize, improvements } from "./analytics.js?v=20261221f";
+import { award, levelInfo, JERSEYS, FRAMES } from "./gamification.js?v=20261221f";
+import { linkSession, fullWeeks } from "./coach.js?v=20261221f";
+import { generateRoute } from "./designer.js?v=20261221f";
+import { Dashboard } from "./dashboard.js?v=20261221f";
+import { drawWorkout } from "./charts.js?v=20261221f";
+import { saveTrack, loadTrack, deliverTCX, stravaUploadStatus, uploadToStrava } from "./export.js?v=20261221f";
+import { Ghost } from "./ghost.js?v=20261221f";
+import { TerrainAlerts } from "./alerts.js?v=20261221f";
+import { CLIMBS, climbRoute } from "./climbs.js?v=20261221f";
 
 const $ = (id) => document.getElementById(id);
 const fmt1 = (x) => x.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -54,7 +57,7 @@ function toast(msg, ms = 1600) {
 const DEFAULTS = {
   mode: "sim-level", level: 0, difficulty: 1, riderKg: 75, bikeKg: 9, cda: 0.32, crr: 0.004,
   minPower: 25, maxPower: 900, gears: { preset: "compact", wheelCirc: 2.105, sequential: true },
-  refGear: "50/19", loop: false,
+  refGear: "50/19", loop: false, voice: true, warmup: true,
 };
 let settings;
 try { settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("pedalsim.settings") || "{}") }; }
@@ -199,13 +202,18 @@ function loadRoute(route, { keepPosition = false } = {}) {
   if (!keepPosition && player.active) player.stop("silent");
   sim.setRoute(route);
   recorder.reset();
-  if (route.synthetic) {
+  if (route.climbId) {
+    try { localStorage.setItem("pedalsim.lastRoute", JSON.stringify({ climb: route.climbId })); } catch { /* */ }
+  } else if (route.synthetic && route.spec) {
     try { localStorage.setItem("pedalsim.lastRoute", JSON.stringify({ spec: { ...route.spec, mode: "distance", km: route.total / 1000, name: route.name } })); } catch { /* */ }
   }
   if (!keepPosition) sim.dist = Math.min(route.total - 10, Math.max(0, (parseFloat($("startKm").value) || 0) * 1000));
   minimap.setRoute(route);
   ui.setRoute(route);
   scene?.setRoute(route);
+  loadGhost(route);
+  alerts.reset();
+  warm = { skipped: false, done: sim.dist > 50 };
   setStartButton();
   $("routeInfo").innerHTML = `<strong>${escapeHtml(route.name)}</strong><br>
     ${fmt1(route.total / 1000)} km · ${Math.round(route.ascent)} m de desnivel +<br>
@@ -373,6 +381,72 @@ async function keepAwake(on) {
   }
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && sim.running) keepAwake(true); });
+
+// ---------- calentamiento automático ----------
+// Los primeros 5 minutos de una ruta, el rodillo va en potencia fija suave (45 → 70 % del FTP)
+// y la pendiente no cuenta. Luego manda la ruta.
+const WARM_S = 300;
+let warm = { skipped: false, done: false };
+function warmupPower() {
+  if (settings.warmup === false || warm.skipped || player.active || !sim.running || !sim.route) return null;
+  const t = sim.elapsed;
+  if (t >= WARM_S) {
+    if (!warm.done) { warm.done = true; alerts.say("Calentamiento terminado. Ahora manda la ruta."); updateWarmHud(); }
+    return null;
+  }
+  if (warm.done) return null;
+  return Math.round(ftpNow() * (0.45 + (0.25 * t) / WARM_S));
+}
+function warmActive() { return warmupPower() != null; }
+function updateWarmHud() {
+  const on = settings.warmup !== false && !warm.skipped && !warm.done && !player.active && !!sim.route && sim.elapsed < WARM_S;
+  $("rWarm").classList.toggle("hidden", !on);
+  if (on) $("rWarmT").textContent = fmtTime(WARM_S - sim.elapsed);
+}
+
+// ---------- avisos de terreno ----------
+const alerts = new TerrainAlerts({ toast, log: (m) => log(m) });
+
+// ---------- rival fantasma ----------
+const ghost = new Ghost();
+let ghostBase = 0, ghostOff = false;
+function loadGhost(route) {
+  ghostOff = false;
+  ghostBase = sim.dist;
+  scene?.setGhost(null);
+  $("rGhost").classList.add("hidden");
+  $("rtGhostBox").classList.add("hidden");
+  if (!settings.ghost && settings.ghost !== undefined) { ghost.clear(); return; }
+  ghost.load(route.name, store.get("sessions") || []).then((ok) => {
+    if (ok && sim.route === route) { toast(`Rival fantasma: ${ghost.label}`, 2500); log(`Rival fantasma cargado: ${ghost.label}`); }
+  }).catch(() => ghost.clear());
+}
+function ghostDist() {
+  if (!ghost.active || ghostOff || !sim.route) return null;
+  if (sim.elapsed < 0.3) ghostBase = sim.dist;
+  return ghostBase + ghost.at(sim.elapsed);
+}
+function updateGhostHud() {
+  const on = ghost.active && !ghostOff;
+  $("rGhost").classList.toggle("hidden", !on);
+  $("rtGhostBox").classList.toggle("hidden", !on);
+  if (!on) return;
+  ghostDist();
+  const g = ghost.gap(sim.elapsed, sim.dist - ghostBase);
+  let txt, cls, sub;
+  if (g.finished) { txt = "¡Por delante!"; cls = "ahead"; sub = `ya habías pasado su meta`; }
+  else if (g.seconds != null && Math.abs(g.seconds) >= 1) {
+    const s = Math.abs(g.seconds), t = s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : `${Math.round(s)} s`;
+    txt = `${g.seconds > 0 ? "+" : "−"}${t}`; cls = g.seconds > 0 ? "ahead" : "behind";
+    sub = `${g.seconds > 0 ? "por delante" : "por detrás"} · ${Math.round(Math.abs(g.meters))} m`;
+  } else { txt = "empate"; cls = ""; sub = "vais juntos"; }
+  $("rGhost").innerHTML = `Fantasma <b>${txt}</b>`;
+  $("rGhost").className = `chip ghost-chip ${cls}`;
+  $("rtGhostGap").textContent = txt;
+  $("rtGhostGap").className = `num ${cls}`;
+  $("rtGhostSub").textContent = sub;
+  $("rtGhostWho").textContent = ghost.label;
+}
 
 function restart() {
   if (!sim.route) return;
@@ -669,7 +743,7 @@ function bindUi() {
   $("btnClose").onclick = () => $("panel").classList.remove("open");
   $("btnKeys").onclick = () => $("help").classList.remove("hidden");
   $("btnHelpClose").onclick = () => $("help").classList.add("hidden");
-  $("btnStart").onclick = toggleRun;
+  $("btnStart").onclick = () => { alerts.unlock(); toggleRun(); };
   $("btnEnd").onclick = () => {
     if (recorder.length < 60) { toast("Aún no hay nada que guardar"); return; }
     if (confirm("¿Terminar y guardar la sesión?")) finishSession(false);
@@ -691,6 +765,7 @@ function bindUi() {
     : lastRecording ? deliverTCX(lastRecording) : toast("Aún no hay nada grabado");
   $("btnFinishTcx").onclick = () => sendToStrava(lastRecording, lastRecording?.session, $("finishStrava"));
   $("btnFinishClose").onclick = () => $("finish").classList.add("hidden");
+  $("btnGhostOff").onclick = () => { ghostOff = true; scene?.setGhost(null); updateGhostHud(); toast("Rival fantasma quitado"); };
   $("btnClearLog").onclick = () => { $("log").innerHTML = ""; };
   $("connKind").value = localStorage.getItem("pedalsim.connKind") || "bkool";
   $("connKind").onchange = updateConnHelp;
@@ -749,6 +824,8 @@ function bindUi() {
     sGears.value = gearbox.presetKey; $("sWheel").value = gearbox.wheelCirc;
     $("sRef").value = settings.refGear; $("sSeq").checked = gearbox.sequential;
     $("sLoop").checked = settings.loop;
+    $("sVoice").checked = settings.voice !== false;
+    $("sWarm").checked = settings.warmup !== false;
   };
   fill();
   const num = (id, key) => $(id).addEventListener("change", (e) => {
@@ -766,6 +843,9 @@ function bindUi() {
   sGears.onchange = regear; $("sWheel").onchange = regear; $("sSeq").onchange = regear;
   $("sRef").onchange = (e) => { settings.refGear = e.target.value; applySettings(); saveSettings(); };
   $("sLoop").onchange = (e) => { settings.loop = e.target.checked; applySettings(); saveSettings(); };
+  $("sWarm").onchange = (e) => { settings.warmup = e.target.checked; saveSettings(); updateWarmHud(); };
+  $("rWarm").onclick = () => { warm.skipped = true; updateWarmHud(); toast("Calentamiento saltado"); };
+  $("sVoice").onchange = (e) => { settings.voice = e.target.checked; saveSettings(); if (e.target.checked) { alerts.unlock(); alerts.say("Avisos de voz activados."); } };
   $("btnResetSettings").onclick = () => {
     settings = { ...DEFAULTS, gears: { ...DEFAULTS.gears } };
     gearbox.configure(settings.gears);
@@ -789,7 +869,11 @@ function updateHud(dt) {
   ui.setWorkout(!!player.active);
   ui.update(sim, { stale });
   updateWorkoutHud();
-  $("gTarget").textContent = player.active ? `ERG ${Math.round(sim.targetPower)} W` : sim.mode === "erg-gears"
+  updateGhostHud();
+  updateWarmHud();
+  alerts.voice = settings.voice !== false;
+  alerts.update(sim);
+  $("gTarget").textContent = player.active ? `ERG ${Math.round(sim.targetPower)} W` : warmActive() ? `calentando ${Math.round(sim.targetPower)} W` : sim.mode === "erg-gears"
     ? `${Math.round(sim.targetPower)} W${sim.engaged ? "" : " · libre"}`
     : `rodillo ${fmt1(sim.trainerGrade * 100)} %`;
   setConnPillStale(stale);
@@ -812,7 +896,7 @@ function simStep() {
     dt -= h;
     autopilot(h);
     if (player.active && sim.running) player.tick(h, sim.input.cadence);
-    sim.ergOverride = player.active ? player.power : null;
+    sim.ergOverride = player.active ? player.power : warmupPower();
     sim.tick(h);
     if (sim.running) ui.tick(h, sim.input.power);
     if (sim.running && sim.route) {
@@ -829,7 +913,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  if (ui.sceneVisible) scene?.update(dt, sim.dist, sim.v, sim.input.cadence);
+  if (ui.sceneVisible) { scene?.setGhost(ghostDist()); scene?.update(dt, sim.dist, sim.v, sim.input.cadence); }
   minimap.update(sim.dist);
   updateHud(dt);
   requestAnimationFrame(frame);
@@ -934,7 +1018,7 @@ async function remoteInit() {
 }
 
 // ---------- arranque ----------
-export const VERSION = "20261221d";
+export const VERSION = "20261221f";
 window.addEventListener("error", (e) => { log(`Error: ${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})`, "error"); toast(`Error: ${e.message}`, 5000); });
 window.addEventListener("unhandledrejection", (e) => { const m = e.reason?.message || String(e.reason); log(`Error: ${m}`, "error"); toast(`Error: ${m}`, 5000); });
 let dash;
@@ -959,7 +1043,7 @@ async function init() {
   setConnPill();
   updateLevelPill();
   try {
-    const { Scene3D } = await import("./scene3d.js?v=20261221d");
+    const { Scene3D } = await import("./scene3d.js?v=20261221f");
     scene = new Scene3D($("scene"));
     applySettings();
     applyRewards();
@@ -970,7 +1054,9 @@ async function init() {
   let loaded = false;
   try {
     const lastRoute = JSON.parse(localStorage.getItem("pedalsim.lastRoute") || "null");
-    if (lastRoute?.spec) { loadRoute(generateRoute(lastRoute.spec, physics, ftpNow())); loaded = true; }
+    const climb = lastRoute?.climb && CLIMBS.find((c) => c.id === lastRoute.climb);
+    if (climb) { loadRoute(climbRoute(climb)); loaded = true; }
+    else if (lastRoute?.spec) { loadRoute(generateRoute(lastRoute.spec, physics, ftpNow())); loaded = true; }
     else if (lastRoute) { loadTrackText(lastRoute.text, lastRoute.name); loaded = !!sim.route; }
   } catch { /* nada */ }
   if (!loaded) loadRoute(demoRoute());

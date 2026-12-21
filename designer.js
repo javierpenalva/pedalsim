@@ -1,7 +1,7 @@
 // Diseñador de rutas: genera recorridos inventados a partir de distancia o tiempo,
 // desnivel, tipo de perfil y pendiente. Misma semilla = misma ruta.
 
-import { Route } from "./route.js?v=20261221d";
+import { Route } from "./route.js?v=20261221f";
 
 export const PROFILES = {
   llano: { name: "Llano", desc: "Casi sin cuestas", ascentPerKm: 3 },
@@ -200,4 +200,22 @@ export function routeToGpx(route) {
 <gpx version="1.1" creator="PedalSim" xmlns="http://www.topografix.com/GPX/1/1">
 <trk><name>${esc(route.name)}</name><trkseg>
 ${pts}</trkseg></trk></gpx>`;
+}
+
+/**
+ * Ruta a partir de una lista de pendientes (una cada `dx` m): la usan los puertos famosos.
+ * El trazado en planta es inventado (curvas y horquillas); el perfil es el que se pasa.
+ */
+export function routeFromGrades(name, g, { dx = 20, e0 = 500, seed = 1 } = {}) {
+  const R = rng(seed);
+  const dist = g.length * dx;
+  const { xs, ys } = path(dist, g, dx, { loop: false, profile: "climb" }, R);
+  const lat0 = 40.0, lon0 = -4.0;
+  const ky = 111195, kx = ky * Math.cos((lat0 * Math.PI) / 180);
+  const ele = [e0];
+  for (let i = 0; i < g.length; i++) ele.push(ele[i] + g[i] * Math.hypot(xs[i + 1] - xs[i], ys[i + 1] - ys[i]));
+  const pts = ele.map((e, i) => ({ lat: lat0 + ys[i] / ky, lon: lon0 + xs[i] / kx, ele: e }));
+  const route = new Route(name, pts, { smoothMeters: 20, maxGrade: 0.3 });
+  route.synthetic = true;
+  return route;
 }
