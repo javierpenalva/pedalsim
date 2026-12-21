@@ -9,8 +9,8 @@
   <title>PedalSim · Rodillo virtual</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='25' cy='70' r='20' fill='none' stroke='%23ff5722' stroke-width='8'/><circle cx='75' cy='70' r='20' fill='none' stroke='%23ff5722' stroke-width='8'/><path d='M25 70 L45 35 L75 70 M45 35 L65 35' stroke='%23ff5722' stroke-width='8' fill='none'/></svg>">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=20261221c">
-  <link rel="stylesheet" href="ride.css?v=20261221c">
+  <link rel="stylesheet" href="style.css?v=20261221d">
+  <link rel="stylesheet" href="ride.css?v=20261221d">
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script type="importmap">
     { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
@@ -271,7 +271,7 @@
     </section>
 
     <section id="tLog" class="tab">
-      <div class="row"><button id="btnTcx">Descargar sesión (TCX)</button><button id="btnClearLog" class="ghost">Limpiar</button></div>
+      <div class="row"><button id="btnTcx">Guardar archivo de la sesión (TCX)</button><button id="btnClearLog" class="ghost">Limpiar</button></div>
       <ul id="log" class="log"></ul>
     </section>
   </nav>
@@ -303,7 +303,8 @@
       <h2 id="finishTitle">Sesión terminada</h2>
       <div id="finishStats"></div>
       <div id="finishRewards"></div>
-      <div class="row"><button id="btnFinishTcx" class="primary">Descargar TCX</button><button id="btnFinishProgress">Ver mi progreso</button><button id="btnFinishClose">Cerrar</button></div>
+      <div class="row"><button id="btnFinishTcx" class="primary">Enviar a Strava</button><button id="btnFinishProgress">Ver mi progreso</button><button id="btnFinishClose">Cerrar</button></div>
+      <p id="finishStrava" class="muted small-note"></p>
     </div>
   </div>
 
@@ -325,6 +326,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="main.js?v=20261221c"></script>
+  <script type="module" src="main.js?v=20261221d"></script>
 </body>
 </html>

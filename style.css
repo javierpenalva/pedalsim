@@ -220,3 +220,9 @@ button.small { padding: 3px 8px; font-size: 0.8rem; }
   .prev { grid-template-columns: 1fr; }
   #dMap { width: 100%; }
 }
+
+/* Strava */
+.nowrap { white-space: nowrap; }
+.small-note { margin: 10px 0 0; font-size: 13px; line-height: 1.4; }
+.small-note:empty { display: none; }
+.small-note a, td a.small { color: var(--accent); }

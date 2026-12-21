@@ -1,19 +1,20 @@
 // PedalSim: une todas las piezas (ruta, física, rodillo, 3D, interfaz).
 
-import { Route, parseTrackFile, demoRoute } from "./route.js?v=20261221c";
-import { Physics, Gearbox, GEAR_PRESETS } from "./physics.js?v=20261221c";
-import { Simulator, MODES, LEVEL_MIN, LEVEL_MAX } from "./simulator.js?v=20261221c";
-import { FtmsTrainer, BkoolTrainer, HeartRateMonitor, MockTrainer, bluetoothAvailable } from "./trainers.js?v=20261221c";
-import { MiniMap, Recorder } from "./widgets.js?v=20261221c";
-import { RideUI } from "./pages.js?v=20261221c";
-import { store } from "./store.js?v=20261221c";
-import { WorkoutPlayer, buildWorkout, stepPower } from "./workouts.js?v=20261221c";
-import { summarize, improvements } from "./analytics.js?v=20261221c";
-import { award, levelInfo, JERSEYS, FRAMES } from "./gamification.js?v=20261221c";
-import { linkSession, fullWeeks } from "./coach.js?v=20261221c";
-import { generateRoute } from "./designer.js?v=20261221c";
-import { Dashboard } from "./dashboard.js?v=20261221c";
-import { drawWorkout } from "./charts.js?v=20261221c";
+import { Route, parseTrackFile, demoRoute } from "./route.js?v=20261221d";
+import { Physics, Gearbox, GEAR_PRESETS } from "./physics.js?v=20261221d";
+import { Simulator, MODES, LEVEL_MIN, LEVEL_MAX } from "./simulator.js?v=20261221d";
+import { FtmsTrainer, BkoolTrainer, HeartRateMonitor, MockTrainer, bluetoothAvailable } from "./trainers.js?v=20261221d";
+import { MiniMap, Recorder } from "./widgets.js?v=20261221d";
+import { RideUI } from "./pages.js?v=20261221d";
+import { store } from "./store.js?v=20261221d";
+import { WorkoutPlayer, buildWorkout, stepPower } from "./workouts.js?v=20261221d";
+import { summarize, improvements } from "./analytics.js?v=20261221d";
+import { award, levelInfo, JERSEYS, FRAMES } from "./gamification.js?v=20261221d";
+import { linkSession, fullWeeks } from "./coach.js?v=20261221d";
+import { generateRoute } from "./designer.js?v=20261221d";
+import { Dashboard } from "./dashboard.js?v=20261221d";
+import { drawWorkout } from "./charts.js?v=20261221d";
+import { saveTrack, loadTrack, deliverTCX, stravaUploadStatus, uploadToStrava } from "./export.js?v=20261221d";
 
 const $ = (id) => document.getElementById(id);
 const fmt1 = (x) => x.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -236,7 +237,7 @@ let stravaKind = "routes";
 async function stravaStatus() {
   const box = $("stravaBox");
   if (!SERVER) {
-    box.innerHTML = `<span class="muted">En esta versión (sin ordenador), descarga la ruta desde Strava (web o app → la ruta → ⋯ → <b>Exportar GPX</b>) y ábrela con «📂 Abrir GPX».</span>`;
+    box.innerHTML = `<span class="muted"><b>Rutas:</b> en Strava, abre la ruta → ⋯ → Exportar GPX y ábrela aquí con «Abrir GPX».<br><b>Tus salidas:</b> al terminar pulsa «Enviar a Strava» y guarda el archivo; luego súbelo en strava.com/upload/select desde Safari o el ordenador.</span>`;
     return;
   }
   try {
@@ -381,7 +382,61 @@ function restart() {
 // ---------- sesiones: entrenamientos, guardado, medallas ----------
 const player = new WorkoutPlayer();
 let session = { plannedId: null, workoutId: null };
-let lastRecording = null;
+let lastRecording = null;   // { id, name, start, samples, session }
+
+// ---------- Strava: subir o compartir la sesión ----------
+function stravaTitle(s) {
+  return s?.workoutId ? `${$("wkName")?.textContent || "Entrenamiento"} · PedalSim` : `${s?.route || "Rodillo"} · PedalSim`;
+}
+function stravaDescription(s) {
+  if (!s) return "Rodillo virtual con PedalSim";
+  return `${fmt2(s.distM / 1000)} km · +${s.ascentM} m · ${s.avgPower} W medios · NP ${s.np} W · TSS ${s.tss}\nRodillo virtual con PedalSim`;
+}
+const STRAVA_UPLOAD_HELP = "Guárdalo en Archivos y súbelo en <b>strava.com/upload/select</b> (en Safari o en el ordenador; la app de Strava no sube archivos)";
+
+/**
+ * Envía la sesión a Strava. Con el servidor del PC conectado a Strava la sube directamente;
+ * si no, abre el menú Compartir (iPhone) o descarga el archivo.
+ * Devuelve true si ha terminado, "retry" si iOS pide volver a pulsar.
+ */
+async function sendToStrava(rec, s, out) {
+  const say = (html) => { if (out) out.innerHTML = html; };
+  if (!rec?.samples?.length) { toast("Aún no hay nada grabado"); return true; }
+  if (SERVER) {
+    const st = await stravaUploadStatus();
+    if (st?.canUpload) {
+      say("Subiendo a Strava…");
+      try {
+        const url = await uploadToStrava(rec, { title: stravaTitle(s), description: stravaDescription(s), onStep: (m) => say(`Strava: ${escapeHtml(m)}`) });
+        if (s) { s.strava = url; store.save("sessions"); }
+        say(`Subida a Strava: <a href="${url}" target="_blank" rel="noopener">ver la actividad</a>`);
+        toast("Sesión subida a Strava");
+        log("Subida a Strava: " + url, "ok");
+      } catch (e) {
+        say(`No se pudo subir: ${escapeHtml(e.message)}`);
+        log("Strava: " + e.message, "error");
+      }
+      return true;
+    }
+    if (st?.connected) say("Para subirla directamente, vuelve a conectar Strava (Rutas → Strava → Salir → Conectar) y acepta el permiso de subir actividades. De momento te dejo el archivo.");
+  }
+  const how = await deliverTCX(rec);
+  if (how === "retry") { say("Pulsa otra vez para compartir el archivo."); return "retry"; }
+  if (how === "share") say(`Archivo listo. ${STRAVA_UPLOAD_HELP}.`);
+  if (how === "download") say(`Archivo descargado. ${STRAVA_UPLOAD_HELP}.`);
+  return true;
+}
+
+/** Desde el historial: carga la grabación guardada y la envía */
+async function sendSessionToStrava(id, btn) {
+  const s = store.get("sessions").find((x) => x.id === id);
+  if (btn._rec) { const r = await sendToStrava(btn._rec, s, null); if (r !== "retry") btn.textContent = "Strava"; return; }
+  const rec = await loadTrack(id).catch(() => null);
+  if (!rec) { toast("Esta sesión no tiene grabación guardada"); return; }
+  btn._rec = rec;
+  const r = await sendToStrava(rec, s, null);
+  if (r === "retry") { btn.textContent = "Compartir"; toast("Pulsa «Compartir» para enviar el archivo"); }
+}
 const ftpNow = () => store.get("profile").ftp || 200;
 
 function startWorkout(id, minutes, plannedId) {
@@ -481,7 +536,8 @@ function finishSession(completed, { ramp = false } = {}) {
   updateLevelPill();
   applyRewards();
 
-  lastRecording = Object.assign(new Recorder(), { samples: recorder.samples.slice(), start: recorder.start });
+  lastRecording = { id: s.id, name: route?.name || "PedalSim", start: recorder.start, samples: recorder.samples.slice(), session: s };
+  saveTrack(s.id, lastRecording).catch((e) => log("No se pudo guardar la grabación para Strava: " + e.message, "warn"));
   recorder.reset();
   log(`Sesión guardada: ${fmtTime(s.durationS)}, ${s.tss} TSS, +${res.xp} XP`, "ok");
   showFinish(s, { imps, res, ftpMsg, planned });
@@ -512,6 +568,7 @@ function showFinish(s, { imps, res, ftpMsg, planned }) {
   if (res.newBadges.length) html += `<div class="rw-block"><b>Medallas nuevas</b><div class="rw-badges">${res.newBadges.map((b) => `<span title="${escapeHtml(b.desc)}">${b.icon} ${escapeHtml(b.name)} <small>+${b.xp}</small></span>`).join("")}</div></div>`;
   if (res.unlocked.length) html += `<div class="rw-block">Desbloqueado: <b>${res.unlocked.map(escapeHtml).join(", ")}</b> (elígelo en Medallas)</div>`;
   $("finishRewards").innerHTML = html;
+  $("finishStrava").textContent = "";
   $("finish").classList.remove("hidden");
 }
 
@@ -629,9 +686,10 @@ function bindUi() {
   $("btnDemo").onclick = () => loadRoute(demoRoute());
   $("btnRestart").onclick = restart;
   $("fileInput").onchange = (e) => e.target.files[0] && loadFile(e.target.files[0]);
-  $("btnTcx").onclick = () => recorder.length ? recorder.download(sim.route?.name)
-    : lastRecording ? lastRecording.download(sim.route?.name) : toast("Aún no hay nada grabado");
-  $("btnFinishTcx").onclick = () => lastRecording?.download(sim.route?.name);
+  $("btnTcx").onclick = () => recorder.length
+    ? deliverTCX({ name: sim.route?.name, start: recorder.start, samples: recorder.samples })
+    : lastRecording ? deliverTCX(lastRecording) : toast("Aún no hay nada grabado");
+  $("btnFinishTcx").onclick = () => sendToStrava(lastRecording, lastRecording?.session, $("finishStrava"));
   $("btnFinishClose").onclick = () => $("finish").classList.add("hidden");
   $("btnClearLog").onclick = () => { $("log").innerHTML = ""; };
   $("connKind").value = localStorage.getItem("pedalsim.connKind") || "bkool";
@@ -876,7 +934,7 @@ async function remoteInit() {
 }
 
 // ---------- arranque ----------
-export const VERSION = "20261221c";
+export const VERSION = "20261221d";
 window.addEventListener("error", (e) => { log(`Error: ${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})`, "error"); toast(`Error: ${e.message}`, 5000); });
 window.addEventListener("unhandledrejection", (e) => { const m = e.reason?.message || String(e.reason); log(`Error: ${m}`, "error"); toast(`Error: ${m}`, 5000); });
 let dash;
@@ -889,7 +947,7 @@ async function init() {
   if (!SERVER && navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   await store.load({ server: SERVER });
   dash = new Dashboard({
-    store, physics, toast, startWorkout, rideRoute, applyRewards,
+    store, physics, toast, startWorkout, rideRoute, applyRewards, sendSessionToStrava,
     get settings() { return settings; },
     saveSettings: () => { applySettings(); saveSettings(); },
     onFtpChange: () => { if (player.active) player.ftp = ftpNow(); },
@@ -901,7 +959,7 @@ async function init() {
   setConnPill();
   updateLevelPill();
   try {
-    const { Scene3D } = await import("./scene3d.js?v=20261221c");
+    const { Scene3D } = await import("./scene3d.js?v=20261221d");
     scene = new Scene3D($("scene"));
     applySettings();
     applyRewards();

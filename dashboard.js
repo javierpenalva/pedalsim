@@ -1,12 +1,13 @@
 // Ventana del entrenador: plan, entrenamientos, progreso, medallas y diseñador de rutas.
 
-import { GOALS, generatePlan, replan, itemStatus, swapToRecovery, advice } from "./coach.js?v=20261221c";
-import { WORKOUTS, buildWorkout, workoutTss, stepPower } from "./workouts.js?v=20261221c";
-import { fitnessSeries, formState, weekly, totals, records, BEST_DURATIONS, DURATION_NAMES, dayKey, parseDay, addDays } from "./analytics.js?v=20261221c";
-import { BADGES, levelInfo, JERSEYS, FRAMES, isUnlocked, needText, nearestBadges, xpForLevel } from "./gamification.js?v=20261221c";
-import { PROFILES, TEMPLATES, DEFAULT_SPEC, generateRoute, estimateTime, routeToGpx } from "./designer.js?v=20261221c";
-import { lineChart, barChart, drawWorkout, ZONES, SERIES } from "./charts.js?v=20261221c";
-import { Profile } from "./widgets.js?v=20261221c";
+import { GOALS, generatePlan, replan, itemStatus, swapToRecovery, advice } from "./coach.js?v=20261221d";
+import { WORKOUTS, buildWorkout, workoutTss, stepPower } from "./workouts.js?v=20261221d";
+import { fitnessSeries, formState, weekly, totals, records, BEST_DURATIONS, DURATION_NAMES, dayKey, parseDay, addDays } from "./analytics.js?v=20261221d";
+import { BADGES, levelInfo, JERSEYS, FRAMES, isUnlocked, needText, nearestBadges, xpForLevel } from "./gamification.js?v=20261221d";
+import { PROFILES, TEMPLATES, DEFAULT_SPEC, generateRoute, estimateTime, routeToGpx } from "./designer.js?v=20261221d";
+import { lineChart, barChart, drawWorkout, ZONES, SERIES } from "./charts.js?v=20261221d";
+import { Profile } from "./widgets.js?v=20261221d";
+import { trackIds } from "./export.js?v=20261221d";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fmtDur = (s) => {
@@ -245,7 +246,8 @@ export class Dashboard {
       <div class="card tablewrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Sesión</th><th>Tiempo</th><th>km</th><th>+m</th><th>W med.</th><th>NP</th><th>TSS</th><th></th></tr></thead><tbody>
         ${[...S].reverse().map((s) => `<tr><td>${new Date(s.date).toLocaleDateString("es-ES")}</td><td>${esc(s.workoutId ? WORKOUTS[s.workoutId]?.name : s.route)}${s.rampResult ? ` · <b>FTP ${s.rampResult} W</b>` : ""}</td>
           <td>${fmtDur(s.durationS)}</td><td>${num(s.distM / 1000, 1)}</td><td>${s.ascentM}</td><td>${s.avgPower}</td><td>${s.np}</td><td>${s.tss}</td>
-          <td><button class="ghost small" data-del="${s.id}" title="Borrar sesión">Borrar</button></td></tr>`).join("")}
+          <td class="nowrap">${s.strava ? `<a class="small" href="${esc(s.strava)}" target="_blank" rel="noopener">En Strava</a>` : `<button class="small hidden" data-strava="${s.id}" title="Enviar a Strava">Strava</button>`}
+            <button class="ghost small" data-del="${s.id}" title="Borrar sesión">Borrar</button></td></tr>`).join("")}
       </tbody></table></div>
       <div class="row"><button id="pExport">Copia de seguridad</button><label class="file">Restaurar copia<input type="file" id="pImport" accept=".json"></label>
       <span class="muted">${this.store.server ? "Tus datos se guardan en la carpeta data/ del PC." : "Sin servidor: los datos solo están en este navegador."}</span></div>`;
@@ -285,6 +287,12 @@ export class Dashboard {
         unit: "W", zero: false,
       });
     }
+    // botón Strava solo en las sesiones con grabación guardada
+    trackIds().then((ids) => this.body.querySelectorAll("[data-strava]").forEach((b) => {
+      if (!ids.has(b.dataset.strava)) return;
+      b.classList.remove("hidden");
+      b.onclick = () => this.app.sendSessionToStrava(b.dataset.strava, b);
+    }));
     this.body.querySelectorAll("[data-del]").forEach((b) => b.onclick = () => {
       if (!confirm("¿Borrar esta sesión del historial? No se puede deshacer.")) return;
       this.store.set("sessions", this.sessions.filter((s) => s.id !== b.dataset.del));
