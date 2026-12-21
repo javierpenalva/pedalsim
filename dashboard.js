@@ -1,16 +1,17 @@
 // Ventana del entrenador: plan, entrenamientos, progreso, medallas y diseñador de rutas.
 
-import { GOALS, generatePlan, replan, itemStatus, swapToRecovery, advice } from "./coach.js?v=20261221h";
-import { WORKOUTS, buildWorkout, workoutTss, stepPower } from "./workouts.js?v=20261221h";
-import { weekSummary, fitnessSeries, formState, weekly, totals, records, BEST_DURATIONS, DURATION_NAMES, dayKey, parseDay, addDays } from "./analytics.js?v=20261221h";
-import { BADGES, levelInfo, JERSEYS, FRAMES, isUnlocked, needText, nearestBadges, xpForLevel } from "./gamification.js?v=20261221h";
-import { PROFILES, TEMPLATES, DEFAULT_SPEC, generateRoute, estimateTime, routeToGpx } from "./designer.js?v=20261221h";
-import { lineChart, barChart, drawWorkout, ZONES, SERIES } from "./charts.js?v=20261221h";
-import { Profile } from "./widgets.js?v=20261221h";
-import { trackIds } from "./export.js?v=20261221h";
-import { CLIMBS, climbKms, climbMax, climbRoute } from "./climbs.js?v=20261221h";
-import { GOAL_TYPES, goalTitle, evaluate, goalAdvice, hm } from "./goals.js?v=20261221h";
-import { gcol, hms } from "./pages.js?v=20261221h";
+import { GOALS, generatePlan, replan, itemStatus, swapToRecovery, advice } from "./coach.js?v=20261221i";
+import { WORKOUTS, buildWorkout, workoutTss, stepPower } from "./workouts.js?v=20261221i";
+import { weekSummary, fitnessSeries, formState, weekly, totals, records, BEST_DURATIONS, DURATION_NAMES, dayKey, parseDay, addDays } from "./analytics.js?v=20261221i";
+import { BADGES, levelInfo, JERSEYS, FRAMES, isUnlocked, needText, nearestBadges, xpForLevel } from "./gamification.js?v=20261221i";
+import { PROFILES, TEMPLATES, DEFAULT_SPEC, generateRoute, estimateTime, routeToGpx } from "./designer.js?v=20261221i";
+import { lineChart, barChart, drawWorkout, ZONES, SERIES } from "./charts.js?v=20261221i";
+import { Profile } from "./widgets.js?v=20261221i";
+import { trackIds } from "./export.js?v=20261221i";
+import { libraryItems, routeStats, profileSvg, LEVELS } from "./library.js?v=20261221i";
+import { CLIMBS, climbKms, climbMax, climbRoute } from "./climbs.js?v=20261221i";
+import { GOAL_TYPES, goalTitle, evaluate, goalAdvice, hm } from "./goals.js?v=20261221i";
+import { gcol, hms } from "./pages.js?v=20261221i";
 
 const n1 = (x) => Number(x).toLocaleString("es-ES", { maximumFractionDigits: 1 });
 const hmsIn = (s) => { s = Math.round(s); return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
@@ -223,54 +224,67 @@ export class Dashboard {
   }
 
   renderClimbs() {
-    const best = this.bestTimes();
+    const F = this.libF || (this.libF = { group: "all", dur: "all", level: "all", up: "all", sort: "est" });
     const kg = this.app.settings.riderKg || 75;
-    const P = Math.round(this.ftp * 0.85);
-    const mini = (c) => {
-      const kms = climbKms(c);
-      const W = 300, H = 56, total = c.len;
-      let x = 0, e = 0;
-      const top = c.gain;
-      return `<svg class="climb-mini" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${kms.map((k) => {
-        const x0 = (x / total) * W, x1 = ((x + k.len) / total) * W;
-        const y0 = H - (e / top) * (H - 4), e1 = e + k.len * 10 * k.pct, y1 = H - (e1 / top) * (H - 4);
-        x += k.len; e = e1;
-        return `<path d="M${x0.toFixed(1)},${H} L${x0.toFixed(1)},${y0.toFixed(1)} L${x1.toFixed(1)},${y1.toFixed(1)} L${x1.toFixed(1)},${H}Z" fill="${gcol(k.pct / 100)}" stroke="var(--surface)" stroke-width="1"/>`;
-      }).join("")}</svg>`;
-    };
+    const P = Math.round(this.ftp * 0.75);
+    const items = libraryItems(this.store.get("routes") || []);
+    const best = this.bestTimes();
+    const chips = (key, opts) => `<div class="fchips" role="group">${opts.map(([v, l]) => `<button class="fchip ${F[key] === v ? "on" : ""}" data-f="${key}" data-v="${v}" aria-pressed="${F[key] === v}">${l}</button>`).join("")}</div>`;
     this.body.innerHTML = `
-      <h3>Puertos famosos</h3>
-      <p class="muted">Perfil kilómetro a kilómetro como el real (aproximado); la carretera del 3D es inventada. Tiempo estimado a ${P} W (85 % de tu FTP, ${num(P / kg, 1)} W/kg).</p>
-      <div class="wk-grid">${CLIMBS.map((c) => {
-        const name = `${c.name} (${c.from})`;
-        const est = c._est ?? (c._est = null);
+      <h3>Rutas</h3>
+      <p class="muted">Puertos famosos (perfil real aproximado), rutas tipo y las que guardas en el diseñador. Tiempo estimado a ${P} W (75 % de tu FTP, ${num(P / kg, 1)} W/kg). ¿Tienes un GPX de una ruta real (Strava, Wikiloc…)? <label class="file small">Abrir GPX<input type="file" id="libGpx" accept=".gpx,.tcx,.xml"></label></p>
+      <div class="filters">
+        <div><span class="lbl">Tipo</span>${chips("group", [["all", "Todas"], ["puertos", "Puertos"], ["tipo", "Rutas tipo"], ["mias", "Mis rutas"]])}</div>
+        <div><span class="lbl">Duración</span>${chips("dur", [["all", "Cualquiera"], ["30", "≤ 30 min"], ["60", "30-60 min"], ["120", "1-2 h"], ["999", "> 2 h"]])}</div>
+        <div><span class="lbl">Dureza</span>${chips("level", [["all", "Cualquiera"], ...LEVELS.map((l, i) => [String(i), l])])}</div>
+        <div><span class="lbl">Desnivel</span>${chips("up", [["all", "Cualquiera"], ["300", "< 300 m"], ["800", "300-800 m"], ["1500", "800-1500 m"], ["9999", "> 1500 m"]])}</div>
+        <div><span class="lbl">Ordenar por</span>${chips("sort", [["est", "Duración"], ["up", "Desnivel"], ["level", "Dureza"], ["km", "Distancia"]])}</div>
+      </div>
+      <div id="libList" class="wk-grid"><div class="card muted">Calculando rutas…</div></div>`;
+    this.body.querySelectorAll("[data-f]").forEach((b) => b.onclick = () => { F[b.dataset.f] = b.dataset.v; this.renderClimbs(); });
+    this.body.querySelector("#libGpx").onchange = (e) => { const f = e.target.files[0]; if (f) { this.close(); this.app.openFile?.(f); } };
+    const list = this.body.querySelector("#libList");
+    const stats = new Map();
+    let k = 0;
+    const draw = () => {
+      const inRange = (v, key, edges) => F[key] === "all" || (() => { const hi = +F[key]; const lo = edges[edges.indexOf(hi) - 1] ?? 0; return v > lo && v <= hi; })();
+      const rows = items.map((it) => ({ it, st: stats.get(it.id) })).filter(({ it, st }) =>
+        (F.group === "all" || it.group === F.group)
+        && inRange(st.est / 60, "dur", [30, 60, 120, 999])
+        && (F.level === "all" || st.level === +F.level)
+        && inRange(st.up, "up", [300, 800, 1500, 9999]));
+      const key = { est: (x) => x.st.est, up: (x) => -x.st.up, level: (x) => -x.st.score, km: (x) => x.st.km }[F.sort];
+      rows.sort((a, b) => key(a) - key(b));
+      list.innerHTML = rows.length ? rows.map(({ it, st }) => {
+        const name = it.climbId ? `${it.name} (${CLIMBS.find((c) => c.id === it.climbId).from})` : st.route.name;
         return `<div class="card climb-card">
-          <div class="climb-head"><h4>${esc(c.name)}</h4><span class="muted">${esc(c.from)} · ${esc(c.region)}</span></div>
-          ${mini(c)}
-          <div class="climb-stats"><span><b>${num(c.len, 1)}</b> km</span><span><b>${num((c.gain / c.len) / 10, 1)}</b> %</span><span><b>+${c.gain}</b> m</span><span>máx <b>${num(climbMax(c), 0)}</b> %</span></div>
-          <p class="muted">${esc(c.note)}</p>
-          <div class="row"><button class="primary" data-climb="${c.id}">Subir</button>
-            <span class="muted" data-est="${c.id}">${est ? `≈ ${hms(est)}` : ""}</span>
-            ${best[name] ? `<span class="climb-best">Tu mejor: <b>${hms(best[name])}</b></span>` : ""}</div>
+          <div class="climb-head"><h4>${esc(it.name)}</h4><span class="muted">${esc(it.sub)}</span><span class="lvl lvl${st.level}">${LEVELS[st.level]}</span></div>
+          ${profileSvg(st.route, gcol)}
+          <div class="climb-stats"><span><b>${hms(st.est)}</b></span><span><b>${num(st.km, 1)}</b> km</span><span><b>+${num(st.up, 0)}</b> m</span><span>máx <b>${num(st.maxG * 100, 0)}</b> %</span></div>
+          ${it.note ? `<p class="muted">${esc(it.note)}</p>` : ""}
+          <div class="row"><button class="primary" data-lib="${it.id}">Rodar</button>
+            ${best[name] ? `<span class="climb-best">Tu mejor: <b>${hms(best[name])}</b> · con rival fantasma</span>` : ""}</div>
         </div>`;
-      }).join("")}</div>`;
-    this.body.querySelectorAll("[data-climb]").forEach((b) => b.onclick = () => {
-      const c = CLIMBS.find((x) => x.id === b.dataset.climb);
-      this.close();
-      this.app.rideRoute(climbRoute(c), null);
-    });
-    // tiempos estimados, poco a poco para no bloquear
-    const pending = CLIMBS.filter((c) => !c._est || c._estP !== P);
-    const next = () => {
-      const c = pending.shift();
-      if (!c || this.tab !== "climbs") return;
-      c._est = estimateTime(climbRoute(c), this.app.physics, P);
-      c._estP = P;
-      const el = this.body.querySelector(`[data-est="${c.id}"]`);
-      if (el) el.textContent = `≈ ${hms(c._est)}`;
-      setTimeout(next, 0);
+      }).join("") : `<div class="card muted">Ninguna ruta cumple esos filtros. Prueba a quitar alguno o crea una a medida en el Diseñador de rutas.</div>`;
+      list.querySelectorAll("[data-lib]").forEach((b) => b.onclick = () => {
+        const it = items.find((x) => x.id === b.dataset.lib);
+        const st = stats.get(it.id);
+        this.close();
+        this.app.rideRoute(it.climbId ? climbRoute(CLIMBS.find((c) => c.id === it.climbId)) : st.route, null);
+      });
     };
-    setTimeout(next, 50);
+    // se calculan poco a poco para no bloquear la pantalla
+    const next = () => {
+      if (this.tab !== "climbs" || !list.isConnected) return;
+      const t0 = performance.now();
+      while (k < items.length && performance.now() - t0 < 30) {
+        stats.set(items[k].id, routeStats(items[k], this.app.physics, this.ftp, P));
+        k++;
+      }
+      if (k < items.length) { list.innerHTML = `<div class="card muted">Calculando rutas… ${k} de ${items.length}</div>`; setTimeout(next, 0); }
+      else draw();
+    };
+    next();
   }
 
   // ================= ENTRENADOR =================

@@ -2,9 +2,9 @@
  * Metas concretas con fecha: FTP, W/kg, tiempo en un puerto, sesión larga, distancia y constancia.
  * Cada meta se mide con tus sesiones y tu perfil; se calcula si vas a buen ritmo para llegar.
  */
-import { weekly } from "./analytics.js?v=20261221h";
-import { CLIMBS, climbRoute } from "./climbs.js?v=20261221h";
-import { estimateTime } from "./designer.js?v=20261221h";
+import { weekly } from "./analytics.js?v=20261221i";
+import { CLIMBS, climbRoute } from "./climbs.js?v=20261221i";
+import { estimateTime } from "./designer.js?v=20261221i";
 
 const DAY = 86400000;
 const n = (x, d = 0) => Number(x).toLocaleString("es-ES", { maximumFractionDigits: d, minimumFractionDigits: d });

@@ -3,7 +3,7 @@
  * a partir de las altimetrías publicadas). El trazado en planta es inventado; la subida,
  * su longitud, su desnivel y dónde están las rampas se parecen a la real.
  */
-import { routeFromGrades } from "./designer.js?v=20261221h";
+import { routeFromGrades } from "./designer.js?v=20261221i";
 
 export const CLIMBS = [
   { id: "angliru", name: "Angliru", from: "desde Riosa", region: "Asturias", len: 12.5, gain: 1245, top: 1573,
@@ -18,6 +18,9 @@ export const CLIMBS = [
   { id: "espuna", name: "Sierra Espuña", from: "desde Alhama de Murcia", region: "Murcia", len: 19.5, gain: 1000, top: 1200,
     km: [3.0, 4.0, 4.5, 5.0, 5.5, 6.0, 5.0, 4.5, 6.0, 6.5, 6.0, 5.5, 4.0, 5.0, 6.0, 6.5, 5.5, 5.0, 4.5, 4.0],
     note: "Subida larga y tendida por el parque regional: ideal para trabajar ritmo de fondo." },
+  { id: "calobra", name: "Sa Calobra", from: "desde el puerto de Sa Calobra", region: "Mallorca", len: 9.4, gain: 670, top: 682,
+    km: [6.0, 7.0, 7.5, 7.5, 8.0, 7.0, 7.0, 7.5, 6.5, 5.0],
+    note: "La serpiente de Mallorca: pendiente muy regular entre horquillas y el famoso nudo de corbata arriba." },
   { id: "tourmalet", name: "Tourmalet", from: "desde Sainte-Marie-de-Campan", region: "Pirineos", len: 17.2, gain: 1268, top: 2115,
     km: [4.0, 5.0, 5.5, 6.5, 7.5, 8.0, 8.5, 9.0, 8.5, 8.5, 9.0, 9.5, 8.0, 8.5, 9.0, 10.0, 9.0, 8.5],
     note: "Empieza suave y se endurece: los últimos 10 km no bajan del 8 %." },
@@ -33,6 +36,12 @@ export const CLIMBS = [
   { id: "mortirolo", name: "Mortirolo", from: "desde Mazzo", region: "Dolomitas", len: 12.4, gain: 1300, top: 1852,
     km: [8.0, 10.5, 11.5, 12.0, 11.0, 13.0, 12.5, 11.0, 10.5, 10.0, 9.0, 8.5, 7.0],
     note: "Sin respiro: casi todo por encima del 10 % por una carretera estrecha." },
+  { id: "zoncolan", name: "Zoncolan", from: "desde Ovaro", region: "Alpes Cárnicos", len: 10.1, gain: 1210, top: 1730,
+    km: [6.0, 8.0, 13.0, 14.0, 15.0, 14.0, 13.0, 15.0, 12.0, 9.0, 6.0],
+    note: "Uno de los más duros del mundo: 6 km seguidos por encima del 13 %." },
+  { id: "hautacam", name: "Hautacam", from: "desde Argelès-Gazost", region: "Pirineos", len: 13.6, gain: 1060, top: 1520,
+    km: [5.0, 6.0, 8.0, 9.5, 10.0, 8.0, 9.0, 7.5, 9.0, 8.0, 6.5, 8.0, 7.5, 7.0],
+    note: "Irregular, con rampas del 10 % que rompen el ritmo; final en alto clásico del Tour." },
   { id: "stelvio", name: "Stelvio", from: "desde Prato allo Stelvio", region: "Alpes italianos", len: 24.3, gain: 1808, top: 2757,
     km: [5.0, 5.5, 6.0, 6.5, 6.5, 7.0, 7.0, 7.5, 7.5, 8.0, 8.5, 8.0, 8.0, 8.5, 8.0, 8.5, 8.0, 8.5, 9.0, 8.0, 8.5, 8.5, 8.0, 8.0, 8.0],
     note: "48 horquillas y 24 km: un puerto para medir bien las fuerzas." },
