@@ -324,13 +324,15 @@ export class BkoolTrainer extends EventTarget {
 
   get name() { return this.device?.name || "Bkool"; }
 
-  async connect({ showAll = false } = {}) {
+  async connect({ showAll = false, onPicked } = {}) {
     if (!bluetoothAvailable()) throw new Error("Este navegador no tiene Web Bluetooth (usa Chrome o Edge en http://localhost)");
     // Lo justo: el servicio propio de la Bkool (f03eee01, y la otra grafía por si acaso) + potencia
     const optionalServices = [BK_ALT(1), BK_BASE(1), CPS, 0x1816, HRS, FTMS];
-    const byName = { filters: ["Bkool", "BKOOL", "bkool"].map((namePrefix) => ({ namePrefix })), optionalServices };
+    const byName = { filters: [{ namePrefix: "Bkool" }], optionalServices };
     const all = { acceptAllDevices: true, optionalServices };
     this.device = await pickDevice(showAll ? [all] : [byName, all, { acceptAllDevices: true }], this.log);
+    onPicked?.();
+    this.log(`Elegido: ${this.device.name || "(sin nombre)"}`);
     this.device.addEventListener("gattserverdisconnected", () => this._onDisconnect());
     await this._setup();
   }

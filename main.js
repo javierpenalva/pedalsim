@@ -1,19 +1,19 @@
 // PedalSim: une todas las piezas (ruta, física, rodillo, 3D, interfaz).
 
-import { Route, parseTrackFile, demoRoute } from "./route.js?v=20261221b";
-import { Physics, Gearbox, GEAR_PRESETS } from "./physics.js?v=20261221b";
-import { Simulator, MODES, LEVEL_MIN, LEVEL_MAX } from "./simulator.js?v=20261221b";
-import { FtmsTrainer, BkoolTrainer, HeartRateMonitor, MockTrainer, bluetoothAvailable } from "./trainers.js?v=20261221b";
-import { MiniMap, Recorder } from "./widgets.js?v=20261221b";
-import { RideUI } from "./pages.js?v=20261221b";
-import { store } from "./store.js?v=20261221b";
-import { WorkoutPlayer, buildWorkout, stepPower } from "./workouts.js?v=20261221b";
-import { summarize, improvements } from "./analytics.js?v=20261221b";
-import { award, levelInfo, JERSEYS, FRAMES } from "./gamification.js?v=20261221b";
-import { linkSession, fullWeeks } from "./coach.js?v=20261221b";
-import { generateRoute } from "./designer.js?v=20261221b";
-import { Dashboard } from "./dashboard.js?v=20261221b";
-import { drawWorkout } from "./charts.js?v=20261221b";
+import { Route, parseTrackFile, demoRoute } from "./route.js?v=20261221c";
+import { Physics, Gearbox, GEAR_PRESETS } from "./physics.js?v=20261221c";
+import { Simulator, MODES, LEVEL_MIN, LEVEL_MAX } from "./simulator.js?v=20261221c";
+import { FtmsTrainer, BkoolTrainer, HeartRateMonitor, MockTrainer, bluetoothAvailable } from "./trainers.js?v=20261221c";
+import { MiniMap, Recorder } from "./widgets.js?v=20261221c";
+import { RideUI } from "./pages.js?v=20261221c";
+import { store } from "./store.js?v=20261221c";
+import { WorkoutPlayer, buildWorkout, stepPower } from "./workouts.js?v=20261221c";
+import { summarize, improvements } from "./analytics.js?v=20261221c";
+import { award, levelInfo, JERSEYS, FRAMES } from "./gamification.js?v=20261221c";
+import { linkSession, fullWeeks } from "./coach.js?v=20261221c";
+import { generateRoute } from "./designer.js?v=20261221c";
+import { Dashboard } from "./dashboard.js?v=20261221c";
+import { drawWorkout } from "./charts.js?v=20261221c";
 
 const $ = (id) => document.getElementById(id);
 const fmt1 = (x) => x.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -132,18 +132,28 @@ async function connectTrainer() {
     return;
   }
   log("Buscando rodillo…");
+  toast("Buscando rodillo…", 1500);
+  // Si en unos segundos no ha pasado nada (ni lista ni error), lo decimos en pantalla
+  let settled = false;
+  setTimeout(() => {
+    if (settled) return;
+    log("La lista de dispositivos no se ha abierto en 8 s", "warn");
+    toast("No se abre la lista. Marca «Mostrar todos los dispositivos» y pulsa Conectar otra vez", 6000);
+  }, 8000);
   const t = $("connKind").value === "bkool" ? new BkoolTrainer(log) : new FtmsTrainer(log);
   t.addEventListener("data", onTrainerData);
   t.addEventListener("connected", setConnPill);
   t.addEventListener("disconnected", setConnPill);
   try {
-    await t.connect({ showAll: $("showAll").checked });
+    await t.connect({ showAll: $("showAll").checked, onPicked: () => { settled = true; } });
+    settled = true;
     trainer = t;
     lastSent = { type: null, value: null, t: 0 };
     sim.setInput({ power: 0, cadence: 0 });
     setConnPill();
     toast(`Conectado a ${t.name}`);
   } catch (e) {
+    settled = true;
     if (e.name === "NotFoundError" && /cancel/i.test(e.message || "cancel")) log("No se eligió ningún dispositivo", "warn");
     else {
       log(`No se pudo conectar: ${e.name}: ${e.message}`, "error");
@@ -866,6 +876,9 @@ async function remoteInit() {
 }
 
 // ---------- arranque ----------
+export const VERSION = "20261221c";
+window.addEventListener("error", (e) => { log(`Error: ${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})`, "error"); toast(`Error: ${e.message}`, 5000); });
+window.addEventListener("unhandledrejection", (e) => { const m = e.reason?.message || String(e.reason); log(`Error: ${m}`, "error"); toast(`Error: ${m}`, 5000); });
 let dash;
 async function init() {
   SERVER = await fetch("/api/ping", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => !!j?.pedalsim).catch(() => false);
@@ -888,7 +901,7 @@ async function init() {
   setConnPill();
   updateLevelPill();
   try {
-    const { Scene3D } = await import("./scene3d.js?v=20261221b");
+    const { Scene3D } = await import("./scene3d.js?v=20261221c");
     scene = new Scene3D($("scene"));
     applySettings();
     applyRewards();
@@ -909,7 +922,8 @@ async function init() {
   if (params.get("strava") === "ok") { toast("Strava conectado"); history.replaceState(null, "", "/"); }
   if (params.get("strava") === "error") { toast("No se pudo conectar con Strava"); history.replaceState(null, "", "/"); }
   stravaStatus();
-  log("PedalSim listo. Pulsa H para ver los atajos.");
+  log(`PedalSim listo (versión ${VERSION}).`);
+  $("appVer").textContent = `v${VERSION}`;
   setInterval(simStep, 50);
   requestAnimationFrame(frame);
 }

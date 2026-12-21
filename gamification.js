@@ -1,6 +1,6 @@
 // Medallas, experiencia, niveles y recompensas (maillots y cuadros para el ciclista 3D).
 
-import { totals, records } from "./analytics.js?v=20261221b";
+import { totals, records } from "./analytics.js?v=20261221c";
 
 // ctx = { t: totales, s: sesión actual (o null), all: sesiones, game, profile }
 // progress() devuelve 0..1 para la barra de las medallas pendientes
