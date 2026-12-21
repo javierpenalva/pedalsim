@@ -9,8 +9,8 @@
   <title>PedalSim · Rodillo virtual</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='25' cy='70' r='20' fill='none' stroke='%23ff5722' stroke-width='8'/><circle cx='75' cy='70' r='20' fill='none' stroke='%23ff5722' stroke-width='8'/><path d='M25 70 L45 35 L75 70 M45 35 L65 35' stroke='%23ff5722' stroke-width='8' fill='none'/></svg>">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=20261221j">
-  <link rel="stylesheet" href="ride.css?v=20261221j">
+  <link rel="stylesheet" href="style.css?v=20261221k">
+  <link rel="stylesheet" href="ride.css?v=20261221k">
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script type="importmap">
     { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
@@ -322,23 +322,23 @@
 
   <!-- Entrenador, progreso, medallas, diseñador -->
   <div id="dash" class="dash hidden">
-    <div class="dash-head">
-      <strong>PedalSim</strong>
-      <div class="tabs dtabs">
-        <button data-dtab="coach">Entrenador</button>
-        <button data-dtab="workouts">Entrenamientos</button>
-        <button data-dtab="progress">Progreso</button>
-        <button data-dtab="badges">Medallas</button>
-        <button data-dtab="climbs">Rutas</button>
-        <button data-dtab="designer">Diseñador de rutas</button>
-      </div>
-      <button id="dashClose" class="ghost">✕</button>
-    </div>
+    <header class="dash-nav">
+      <button id="dashBack" class="nav-back hidden" aria-label="Volver a Rutas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Rutas</span></button>
+      <h1 id="dashTitle">Plan</h1>
+      <button id="dashClose" class="nav-close" aria-label="Cerrar y volver a rodar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
     <div id="dashBody"></div>
+    <nav class="dash-tabs" aria-label="Secciones">
+      <button data-dtab="coach"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Plan</span></button>
+      <button data-dtab="workouts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2.5 4.5 13.5h6.5l-1 8 8.5-11h-6.5z"/></svg><span>Entrenos</span></button>
+      <button data-dtab="climbs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 20l6.5-11 4 6.5 3-4.5 5.5 9z"/></svg><span>Rutas</span></button>
+      <button data-dtab="progress"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M10 20V5M15 20v-9M20 20V9"/></svg><span>Progreso</span></button>
+      <button data-dtab="badges"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H4.5a3 3 0 0 0 3.5 4M16 6h3.5a3 3 0 0 1-3.5 4M12 13v4M8 20h8M9.5 17h5"/></svg><span>Medallas</span></button>
+    </nav>
   </div>
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="main.js?v=20261221j"></script>
+  <script type="module" src="main.js?v=20261221k"></script>
 </body>
 </html>

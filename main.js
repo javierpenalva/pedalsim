@@ -1,24 +1,24 @@
 // PedalSim: une todas las piezas (ruta, física, rodillo, 3D, interfaz).
 
-import { Route, parseTrackFile, demoRoute } from "./route.js?v=20261221j";
-import { Physics, Gearbox, GEAR_PRESETS } from "./physics.js?v=20261221j";
-import { Simulator, MODES, LEVEL_MIN, LEVEL_MAX } from "./simulator.js?v=20261221j";
-import { FtmsTrainer, BkoolTrainer, HeartRateMonitor, MockTrainer, bluetoothAvailable } from "./trainers.js?v=20261221j";
-import { MiniMap, Recorder } from "./widgets.js?v=20261221j";
-import { RideUI } from "./pages.js?v=20261221j";
-import { store } from "./store.js?v=20261221j";
-import { WorkoutPlayer, buildWorkout, stepPower } from "./workouts.js?v=20261221j";
-import { summarize, improvements } from "./analytics.js?v=20261221j";
-import { award, levelInfo, JERSEYS, FRAMES } from "./gamification.js?v=20261221j";
-import { linkSession, fullWeeks } from "./coach.js?v=20261221j";
-import { generateRoute } from "./designer.js?v=20261221j";
-import { Dashboard } from "./dashboard.js?v=20261221j";
-import { drawWorkout } from "./charts.js?v=20261221j";
-import { saveTrack, loadTrack, deliverTCX, stravaUploadStatus, uploadToStrava } from "./export.js?v=20261221j";
-import { Ghost } from "./ghost.js?v=20261221j";
-import { evaluate as evalGoal, goalTitle } from "./goals.js?v=20261221j";
-import { TerrainAlerts } from "./alerts.js?v=20261221j";
-import { CLIMBS, climbRoute } from "./climbs.js?v=20261221j";
+import { Route, parseTrackFile, demoRoute } from "./route.js?v=20261221k";
+import { Physics, Gearbox, GEAR_PRESETS } from "./physics.js?v=20261221k";
+import { Simulator, MODES, LEVEL_MIN, LEVEL_MAX } from "./simulator.js?v=20261221k";
+import { FtmsTrainer, BkoolTrainer, HeartRateMonitor, MockTrainer, bluetoothAvailable } from "./trainers.js?v=20261221k";
+import { MiniMap, Recorder } from "./widgets.js?v=20261221k";
+import { RideUI } from "./pages.js?v=20261221k";
+import { store } from "./store.js?v=20261221k";
+import { WorkoutPlayer, buildWorkout, stepPower } from "./workouts.js?v=20261221k";
+import { summarize, improvements } from "./analytics.js?v=20261221k";
+import { award, levelInfo, JERSEYS, FRAMES } from "./gamification.js?v=20261221k";
+import { linkSession, fullWeeks } from "./coach.js?v=20261221k";
+import { generateRoute } from "./designer.js?v=20261221k";
+import { Dashboard } from "./dashboard.js?v=20261221k";
+import { drawWorkout } from "./charts.js?v=20261221k";
+import { saveTrack, loadTrack, deliverTCX, stravaUploadStatus, uploadToStrava } from "./export.js?v=20261221k";
+import { Ghost } from "./ghost.js?v=20261221k";
+import { evaluate as evalGoal, goalTitle } from "./goals.js?v=20261221k";
+import { TerrainAlerts } from "./alerts.js?v=20261221k";
+import { CLIMBS, climbRoute } from "./climbs.js?v=20261221k";
 
 const $ = (id) => document.getElementById(id);
 const fmt1 = (x) => x.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -157,6 +157,13 @@ async function connectTrainer() {
     sim.setInput({ power: 0, cadence: 0 });
     setConnPill();
     toast(`Conectado a ${t.name}`);
+    // si conecta pero no llega ningún dato, decirlo en vez de quedarse en cero sin más
+    const tc = performance.now();
+    setTimeout(() => {
+      if (trainer !== t || lastData > tc) return;
+      log("Conectado, pero no llega ningún dato del rodillo en 15 s (¿estás pedaleando?)", "warn");
+      toast("La bici está conectada pero no envía datos. Pedalea unos segundos; si sigue igual, mándame el Registro del menú.", 7000);
+    }, 15000);
   } catch (e) {
     settled = true;
     if (e.name === "NotFoundError" && /cancel/i.test(e.message || "cancel")) log("No se eligió ningún dispositivo", "warn");
@@ -1029,7 +1036,7 @@ async function remoteInit() {
 }
 
 // ---------- arranque ----------
-export const VERSION = "20261221j";
+export const VERSION = "20261221k";
 window.addEventListener("error", (e) => { log(`Error: ${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})`, "error"); toast(`Error: ${e.message}`, 5000); });
 window.addEventListener("unhandledrejection", (e) => { const m = e.reason?.message || String(e.reason); log(`Error: ${m}`, "error"); toast(`Error: ${m}`, 5000); });
 let dash;
@@ -1054,7 +1061,7 @@ async function init() {
   setConnPill();
   updateLevelPill();
   try {
-    const { Scene3D } = await import("./scene3d.js?v=20261221j");
+    const { Scene3D } = await import("./scene3d.js?v=20261221k");
     scene = new Scene3D($("scene"));
     applySettings();
     applyRewards();

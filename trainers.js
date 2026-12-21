@@ -23,6 +23,16 @@ export function bluetoothAvailable() {
 
 /** UUID corto (0x180d) → forma larga en texto; algunos navegadores (Bluefy) solo aceptan texto */
 const uuid = (u) => (typeof u === "number" ? `0000${u.toString(16).padStart(4, "0")}-0000-1000-8000-00805f9b34fb` : u);
+/** UUID en forma larga y minúsculas: el iPhone (Bluefy) puede darlos en mayúsculas o cortos («2A63») */
+export function normUuid(u) {
+  if (typeof u === "number") return uuid(u);
+  let x = String(u || "").trim().toLowerCase();
+  if (/^(0x)?[0-9a-f]{4}$/.test(x)) return uuid(parseInt(x.replace("0x", ""), 16));
+  if (/^[0-9a-f]{8}$/.test(x)) return `${x}-0000-1000-8000-00805f9b34fb`;
+  if (/^[0-9a-f]{32}$/.test(x)) x = `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
+  return x;
+}
+const sameUuid = (a, b) => normUuid(a) === normUuid(b);
 
 /**
  * Abre la lista de dispositivos. Si el navegador rechaza las opciones (y no es que el usuario
@@ -133,7 +143,7 @@ export class FtmsTrainer extends EventTarget {
     const server = await this.device.gatt.connect();
     const svc = await server.getPrimaryService(FTMS);
     const chars = await svc.getCharacteristics();
-    const has = (u) => chars.find((c) => c.uuid === BluetoothUUID.getCharacteristic(u));
+    const has = (u) => chars.find((c) => sameUuid(c.uuid, uuid(u)));
     this.log(`Características FTMS: ${chars.map((c) => c.uuid.slice(4, 8)).join(", ")}`);
 
     const feat = has(FEATURE);
@@ -330,7 +340,9 @@ export class BkoolTrainer extends EventTarget {
     const optionalServices = [BK_ALT(1), BK_BASE(1), CPS, 0x1816, HRS, FTMS];
     const byName = { filters: [{ namePrefix: "Bkool" }], optionalServices };
     const all = { acceptAllDevices: true, optionalServices };
-    this.device = await pickDevice(showAll ? [all] : [byName, all, { acceptAllDevices: true }], this.log);
+    // último intento: solo los servicios estándar (algún navegador rechaza los UUID largos)
+    const std = { acceptAllDevices: true, optionalServices: [CPS, 0x1816, HRS, FTMS] };
+    this.device = await pickDevice(showAll ? [all, std] : [byName, all, std], this.log);
     onPicked?.();
     this.log(`Elegido: ${this.device.name || "(sin nombre)"}`);
     this.device.addEventListener("gattserverdisconnected", () => this._onDisconnect());
@@ -351,15 +363,16 @@ export class BkoolTrainer extends EventTarget {
       // diagnóstico: así sabemos qué ofrece la bici si algo falla
       this.log(`Servicio ${s.uuid.slice(0, 8)}: ${chars.map((c) => c.uuid.slice(0, 8) + "[" + ["read", "write", "writeWithoutResponse", "notify", "indicate"].filter((p) => c.properties[p]).map((p) => p[0] + (p === "writeWithoutResponse" ? "n" : "")).join("") + "]").join(", ")}`);
       for (const c of chars) {
-        if (BK_WRITES.includes(c.uuid)) this.writeChar = c;
-        else if (!this.writeChar && s.uuid.startsWith("f03ee") && (c.properties.write || c.properties.writeWithoutResponse)) {
+        const cu = normUuid(c.uuid), su = normUuid(s.uuid);
+        if (BK_WRITES.includes(cu)) this.writeChar = c;
+        else if (!this.writeChar && su.startsWith("f03ee") && (c.properties.write || c.properties.writeWithoutResponse)) {
           this._guessWrite = c; // por si la característica de control tuviera otro nombre
         }
         if (!(c.properties.notify || c.properties.indicate)) continue;
-        c.addEventListener("characteristicvaluechanged", (e) => this._onValue(c.uuid, e.target.value));
+        c.addEventListener("characteristicvaluechanged", (e) => this._onValue(cu, e.target.value));
         try { await c.startNotifications(); } catch (e) { this.log(`No pude suscribirme a ${c.uuid.slice(0, 8)}: ${e.message}`, "warn"); continue; }
-        if (c.uuid === BluetoothUUID.getCharacteristic(CP_MEAS)) power = true;
-        if (BK_CADENCES.includes(c.uuid)) cad = true;
+        if (cu === uuid(CP_MEAS)) power = true;
+        if (BK_CADENCES.includes(cu)) cad = true;
       }
     }
     if (!this.writeChar && this._guessWrite) {
@@ -388,13 +401,15 @@ export class BkoolTrainer extends EventTarget {
     this.dispatchEvent(new CustomEvent("data", { detail: d }));
   }
 
-  _onValue(uuid, dv) {
-    if (uuid === BluetoothUUID.getCharacteristic(CP_MEAS)) {
+  _onValue(id, dv) {
+    const uuid = normUuid(id);
+    this._dataT = performance.now();
+    if (uuid === normUuid(CP_MEAS)) {
       if (dv.byteLength >= 4) this._emit({ power: dv.getInt16(2, true) });
     } else if (BK_CADENCES.includes(uuid)) {
       const c = BkoolProtocol.cadence(dv, this.model);
       if (c >= 0) { this._cadT = performance.now(); this._emit({ cadence: c }); }
-    } else if (uuid === BluetoothUUID.getCharacteristic(HR_MEAS)) {
+    } else if (uuid === normUuid(HR_MEAS)) {
       this._emit({ hr: parseHeartRate(dv) });
     } else if (!this._seen?.has(uuid)) {
       (this._seen ??= new Set()).add(uuid);

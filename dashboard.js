@@ -1,17 +1,17 @@
 // Ventana del entrenador: plan, entrenamientos, progreso, medallas y diseñador de rutas.
 
-import { GOALS, generatePlan, replan, itemStatus, swapToRecovery, advice } from "./coach.js?v=20261221j";
-import { WORKOUTS, buildWorkout, workoutTss, stepPower } from "./workouts.js?v=20261221j";
-import { weekSummary, fitnessSeries, formState, weekly, totals, records, BEST_DURATIONS, DURATION_NAMES, dayKey, parseDay, addDays } from "./analytics.js?v=20261221j";
-import { BADGES, levelInfo, JERSEYS, FRAMES, isUnlocked, needText, nearestBadges, xpForLevel } from "./gamification.js?v=20261221j";
-import { PROFILES, TEMPLATES, DEFAULT_SPEC, generateRoute, estimateTime, routeToGpx } from "./designer.js?v=20261221j";
-import { lineChart, barChart, drawWorkout, ZONES, SERIES } from "./charts.js?v=20261221j";
-import { Profile } from "./widgets.js?v=20261221j";
-import { trackIds } from "./export.js?v=20261221j";
-import { libraryItems, routeStats, profileSvg, LEVELS } from "./library.js?v=20261221j";
-import { CLIMBS, climbKms, climbMax, climbRoute } from "./climbs.js?v=20261221j";
-import { GOAL_TYPES, goalTitle, evaluate, goalAdvice, hm } from "./goals.js?v=20261221j";
-import { gcol, hms } from "./pages.js?v=20261221j";
+import { GOALS, generatePlan, replan, itemStatus, swapToRecovery, advice } from "./coach.js?v=20261221k";
+import { WORKOUTS, buildWorkout, workoutTss, stepPower } from "./workouts.js?v=20261221k";
+import { weekSummary, fitnessSeries, formState, weekly, totals, records, BEST_DURATIONS, DURATION_NAMES, dayKey, parseDay, addDays } from "./analytics.js?v=20261221k";
+import { BADGES, levelInfo, JERSEYS, FRAMES, isUnlocked, needText, nearestBadges, xpForLevel } from "./gamification.js?v=20261221k";
+import { PROFILES, TEMPLATES, DEFAULT_SPEC, generateRoute, estimateTime, routeToGpx } from "./designer.js?v=20261221k";
+import { lineChart, barChart, drawWorkout, ZONES, SERIES } from "./charts.js?v=20261221k";
+import { Profile } from "./widgets.js?v=20261221k";
+import { trackIds } from "./export.js?v=20261221k";
+import { libraryItems, routeStats, profileSvg, LEVELS } from "./library.js?v=20261221k";
+import { CLIMBS, climbKms, climbMax, climbRoute } from "./climbs.js?v=20261221k";
+import { GOAL_TYPES, goalTitle, evaluate, goalAdvice, hm } from "./goals.js?v=20261221k";
+import { gcol, hms } from "./pages.js?v=20261221k";
 
 const n1 = (x) => Number(x).toLocaleString("es-ES", { maximumFractionDigits: 1 });
 const hmsIn = (s) => { s = Math.round(s); return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
@@ -45,6 +45,7 @@ export class Dashboard {
     this.spec = { ...DEFAULT_SPEC, seed: Math.floor(Math.random() * 1e6) };
     this.root.querySelectorAll("[data-dtab]").forEach((b) => b.addEventListener("click", () => this.show(b.dataset.dtab)));
     document.getElementById("dashClose").onclick = () => this.close();
+    document.getElementById("dashBack").onclick = () => this.show("climbs");
   }
 
   get store() { return this.app.store; }
@@ -59,7 +60,11 @@ export class Dashboard {
 
   show(tab) {
     this.tab = tab;
-    this.root.querySelectorAll("[data-dtab]").forEach((b) => b.classList.toggle("active", b.dataset.dtab === tab));
+    const tabOf = tab === "designer" ? "climbs" : tab;
+    this.root.querySelectorAll("[data-dtab]").forEach((b) => { b.classList.toggle("active", b.dataset.dtab === tabOf); b.setAttribute("aria-current", b.dataset.dtab === tabOf ? "page" : "false"); });
+    document.getElementById("dashTitle").textContent = { coach: "Plan", workouts: "Entrenos", climbs: "Rutas", designer: "Crear ruta", progress: "Progreso", badges: "Medallas" }[tab];
+    document.getElementById("dashBack").classList.toggle("hidden", tab !== "designer");
+    this.root.dataset.tab = tab;
     this.body.scrollTop = 0;
     ({ coach: () => this.renderCoach(), workouts: () => this.renderWorkouts(), progress: () => this.renderProgress(),
       badges: () => this.renderBadges(), designer: () => this.renderDesigner(), climbs: () => this.renderClimbs() })[tab]();
@@ -229,19 +234,31 @@ export class Dashboard {
     const P = Math.round(this.ftp * 0.75);
     const items = libraryItems(this.store.get("routes") || []);
     const best = this.bestTimes();
-    const chips = (key, opts) => `<div class="fchips" role="group">${opts.map(([v, l]) => `<button class="fchip ${F[key] === v ? "on" : ""}" data-f="${key}" data-v="${v}" aria-pressed="${F[key] === v}">${l}</button>`).join("")}</div>`;
+    const DUR = [["all", "Cualquier duración"], ["30", "Hasta 30 min"], ["60", "30 min - 1 h"], ["120", "1 - 2 h"], ["999", "Más de 2 h"]];
+    const LVL = [["all", "Cualquier dureza"], ...LEVELS.map((l, i) => [String(i), l])];
+    const UP = [["all", "Cualquier desnivel"], ["300", "Menos de 300 m"], ["800", "300 - 800 m"], ["1500", "800 - 1500 m"], ["9999", "Más de 1500 m"]];
+    const SORT = [["est", "Más cortas"], ["up", "Más desnivel"], ["level", "Más duras"], ["km", "Menos km"]];
+    const pick = (key, opts, icon) => {
+      const cur = opts.find(([v]) => v === F[key]) || opts[0];
+      const on = key !== "sort" && F[key] !== "all";
+      return `<label class="pchip ${on ? "on" : ""}">${icon ? `<span class="pi">${icon}</span>` : ""}<span>${esc(cur[1])}</span><svg viewBox="0 0 24 24" class="pv"><path d="M7 10l5 5 5-5"/></svg>
+        <select data-f="${key}" aria-label="${key}">${opts.map(([v, l]) => `<option value="${v}" ${v === F[key] ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+    };
+    const anyF = F.dur !== "all" || F.level !== "all" || F.up !== "all";
     this.body.innerHTML = `
-      <h3>Rutas</h3>
-      <p class="muted">Puertos famosos (perfil real aproximado), rutas tipo y las que guardas en el diseñador. Tiempo estimado a ${P} W (75 % de tu FTP, ${num(P / kg, 1)} W/kg). ¿Tienes un GPX de una ruta real (Strava, Wikiloc…)? <label class="file small">Abrir GPX<input type="file" id="libGpx" accept=".gpx,.tcx,.xml"></label></p>
-      <div class="filters">
-        <div><span class="lbl">Tipo</span>${chips("group", [["all", "Todas"], ["puertos", "Puertos"], ["tipo", "Rutas tipo"], ["mias", "Mis rutas"]])}</div>
-        <div><span class="lbl">Duración</span>${chips("dur", [["all", "Cualquiera"], ["30", "≤ 30 min"], ["60", "30-60 min"], ["120", "1-2 h"], ["999", "> 2 h"]])}</div>
-        <div><span class="lbl">Dureza</span>${chips("level", [["all", "Cualquiera"], ...LEVELS.map((l, i) => [String(i), l])])}</div>
-        <div><span class="lbl">Desnivel</span>${chips("up", [["all", "Cualquiera"], ["300", "< 300 m"], ["800", "300-800 m"], ["1500", "800-1500 m"], ["9999", "> 1500 m"]])}</div>
-        <div><span class="lbl">Ordenar por</span>${chips("sort", [["est", "Duración"], ["up", "Desnivel"], ["level", "Dureza"], ["km", "Distancia"]])}</div>
+      <div class="seg ios-seg" role="tablist">${[["all", "Todas"], ["puertos", "Puertos"], ["tipo", "Tipo"], ["mias", "Mías"]].map(([v, l]) => `<button role="tab" data-g="${v}" class="${F.group === v ? "active" : ""}" aria-selected="${F.group === v}">${l}</button>`).join("")}</div>
+      <div class="pchips">${pick("sort", SORT, "↕")}${pick("dur", DUR)}${pick("level", LVL)}${pick("up", UP)}${anyF ? `<button class="pchip clear" id="libClear">Quitar filtros</button>` : ""}</div>
+      <div class="glist">
+        <button class="grow" id="libNew"><span class="gi" style="background:var(--accent)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span class="gt"><b>Crear una ruta</b><small>Elige distancia, desnivel y tipo de recorrido</small></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+        <label class="grow"><span class="gi" style="background:#2f81f7"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></span><span class="gt"><b>Abrir un GPX</b><small>Una ruta real de Strava, Wikiloc…</small></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg><input type="file" id="libGpx" accept=".gpx,.tcx,.xml" hidden></label>
       </div>
+      <p class="caption">Tiempos calculados a ${P} W (75 % de tu FTP, ${num(P / kg, 1)} W/kg).</p>
       <div id="libList" class="wk-grid"><div class="card muted">Calculando rutas…</div></div>`;
-    this.body.querySelectorAll("[data-f]").forEach((b) => b.onclick = () => { F[b.dataset.f] = b.dataset.v; this.renderClimbs(); });
+    this.body.querySelectorAll("[data-g]").forEach((b) => b.onclick = () => { F.group = b.dataset.g; this.renderClimbs(); });
+    this.body.querySelectorAll("select[data-f]").forEach((sel) => sel.onchange = () => { F[sel.dataset.f] = sel.value; this.renderClimbs(); });
+    const clr = this.body.querySelector("#libClear");
+    if (clr) clr.onclick = () => { F.dur = F.level = F.up = "all"; this.renderClimbs(); };
+    this.body.querySelector("#libNew").onclick = () => this.show("designer");
     this.body.querySelector("#libGpx").onchange = (e) => { const f = e.target.files[0]; if (f) { this.close(); this.app.openFile?.(f); } };
     const list = this.body.querySelector("#libList");
     const stats = new Map();
@@ -258,14 +275,14 @@ export class Dashboard {
       list.innerHTML = rows.length ? rows.map(({ it, st }) => {
         const name = it.climbId ? `${it.name} (${CLIMBS.find((c) => c.id === it.climbId).from})` : st.route.name;
         return `<div class="card climb-card">
-          <div class="climb-head"><h4>${esc(it.name)}</h4><span class="muted">${esc(it.sub)}</span><span class="lvl lvl${st.level}">${LEVELS[st.level]}</span></div>
+          <div class="climb-head"><div><h4>${esc(it.name)}</h4><span class="muted">${esc(it.sub)}</span></div><span class="lvl lvl${st.level}">${LEVELS[st.level]}</span></div>
           ${profileSvg(st.route, gcol)}
-          <div class="climb-stats"><span><b>${hms(st.est)}</b></span><span><b>${num(st.km, 1)}</b> km</span><span><b>+${num(st.up, 0)}</b> m</span><span>máx <b>${num(st.maxG * 100, 0)}</b> %</span></div>
+          <div class="climb-stats"><div><b>${hms(st.est)}</b><small>tiempo</small></div><div><b>${num(st.km, 1)}</b><small>km</small></div><div><b>+${num(st.up, 0)}</b><small>m</small></div><div><b>${num(st.maxG * 100, 0)} %</b><small>máx.</small></div></div>
           ${it.note ? `<p class="muted">${esc(it.note)}</p>` : ""}
-          <div class="row"><button class="primary" data-lib="${it.id}">Rodar</button>
-            ${best[name] ? `<span class="climb-best">Tu mejor: <b>${hms(best[name])}</b> · con rival fantasma</span>` : ""}</div>
+          ${best[name] ? `<span class="climb-best">Tu mejor tiempo: <b>${hms(best[name])}</b> · correrás contra él</span>` : ""}
+          <button class="primary big" data-lib="${it.id}">▶ Rodar esta ruta</button>
         </div>`;
-      }).join("") : `<div class="card muted">Ninguna ruta cumple esos filtros. Prueba a quitar alguno o crea una a medida en el Diseñador de rutas.</div>`;
+      }).join("") : `<div class="card muted">Ninguna ruta cumple esos filtros. Prueba a quitar alguno o crea una a medida con «Crear una ruta».</div>`;
       list.querySelectorAll("[data-lib]").forEach((b) => b.onclick = () => {
         const it = items.find((x) => x.id === b.dataset.lib);
         const st = stats.get(it.id);
@@ -301,7 +318,7 @@ export class Dashboard {
     })[t.action] || "";
 
     this.body.innerHTML = `
-      <div class="dgrid">
+      <div class="dgrid ${plan ? "has-plan" : ""}">
         <div class="dcol">
           ${this.weekCard()}
           ${this.goalsHtml()}
@@ -344,7 +361,12 @@ export class Dashboard {
 
     this.body.querySelectorAll("[data-act]").forEach((b) => b.onclick = () => this.coachAction(b.dataset.act, b.dataset));
     this.bindGoals();
-    this.body.querySelectorAll(".cal-item").forEach((c) => c.onclick = () => { this.selected = c.dataset.id; this.renderDetail(); });
+    this.body.querySelectorAll(".cal-item").forEach((c) => c.onclick = () => {
+      this.selected = c.dataset.id;
+      this.body.querySelectorAll(".cal-item").forEach((x) => x.classList.toggle("sel", x.dataset.id === c.dataset.id));
+      this.renderDetail();
+      if (matchMedia("(max-width: 700px)").matches) this.body.querySelector("#cDetail")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
     if (plan) {
       if (!this.selected) this.selected = plan.items.find((i) => itemStatus(i) === "today" || itemStatus(i) === "future")?.id;
       this.renderDetail();
@@ -405,7 +427,23 @@ export class Dashboard {
       }
     }
     const tss = plan.items.reduce((s, i) => s + i.tss, 0);
-    return `${html}</div><p class="muted">Carga total prevista: ${tss} TSS en 4 semanas. Pulsa una sesión para ver el detalle.</p>`;
+    // en el iPhone, en vez de la cuadrícula: una agenda por semanas
+    const from = dayKey(addDays(new Date(), -7));
+    let agenda = "", lastW = -1;
+    for (const it of plan.items) {
+      if (it.date < from) continue;
+      const d = parseDay(it.date);
+      const w = Math.floor((d - start) / 864e5 / 7);
+      if (w !== lastW) { agenda += `<div class="ag-week">Semana ${w + 1} · ${w === 3 ? "descarga" : "carga"}</div>`; lastW = w; }
+      const st = itemStatus(it, today);
+      const color = it.kind === "workout" ? WORKOUTS[it.workoutId]?.color : "#26a69a";
+      const icon = { done: "✓ ", missed: "✕ ", skipped: "– ", today: "", future: "" }[st];
+      agenda += `<button class="grow ag-item cal-item st-${st} ${this.selected === it.id ? "sel" : ""}" data-id="${it.id}" style="--c:${color}">
+        <span class="ad"><small>${d.toLocaleDateString("es-ES", { weekday: "short" })}</small><b>${d.getDate()}</b></span>
+        <span class="gt"><b>${icon}${esc(it.title)}</b><small>${it.minutes} min · carga ${it.tss}</small></span>
+        ${st === "today" ? `<span class="ag-today">Hoy</span>` : `<svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>`}</button>`;
+    }
+    return `${html}</div><div class="glist agenda">${agenda}</div><p class="caption">Carga total prevista: ${tss} TSS en 4 semanas. Pulsa una sesión para ver el detalle.</p>`;
   }
 
   renderDetail() {
@@ -435,18 +473,18 @@ export class Dashboard {
   renderWorkouts() {
     const mins = this._wkMin || 60;
     this.body.innerHTML = `
-      <div class="row"><label style="flex:0 0 220px">Duración<select id="wMin">${[30, 45, 60, 75, 90, 120].map((m) => `<option ${m === mins ? "selected" : ""} value="${m}">${m} min</option>`).join("")}</select></label>
-      <p class="muted" style="flex:1">Con tu FTP de ${this.ftp} W. En los entrenamientos el rodillo va en modo ERG: la potencia la marca el entrenamiento y la ruta solo es paisaje. Ajusta la intensidad en marcha con <kbd>+</kbd> y <kbd>−</kbd>.</p></div>
+      <div class="seg ios-seg" role="tablist" aria-label="Duración">${[30, 45, 60, 75, 90, 120].map((m) => `<button data-min="${m}" class="${m === mins ? "active" : ""}">${m < 60 ? m + "′" : m % 60 ? `${Math.floor(m / 60)} h ${m % 60}′` : m / 60 + " h"}</button>`).join("")}</div>
+      <p class="caption">Con tu FTP de ${this.ftp} W. El rodillo marca la potencia por ti (modo ERG); en marcha puedes subir o bajar la intensidad un 5 %.</p>
       <div class="zones">${ZONES.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("")}</div>
       <div class="wk-grid">${Object.entries(WORKOUTS).map(([id, w]) => {
         const wk = buildWorkout(id, mins, this.ftp);
         return `<div class="card wk-card"><h4><i class="dot" style="background:${w.color}"></i>${w.name}</h4>
           <canvas class="wk-canvas" data-wk="${id}"></canvas>
           <p class="muted">${esc(w.desc)}</p>
-          <div class="row"><span class="muted">${fmtDur(wk.duration)} · ${workoutTss(wk, this.ftp)} TSS</span><span class="spacer"></span>
-          <button class="primary" data-start="${id}">▶ Empezar</button></div></div>`;
+          <span class="muted">${fmtDur(wk.duration)} · carga ${workoutTss(wk, this.ftp)} TSS</span>
+          <button class="primary big" data-start="${id}">▶ Empezar</button></div>`;
       }).join("")}</div>`;
-    this.body.querySelector("#wMin").onchange = (e) => { this._wkMin = +e.target.value; this.renderWorkouts(); };
+    this.body.querySelectorAll("[data-min]").forEach((b) => b.onclick = () => { this._wkMin = +b.dataset.min; this.renderWorkouts(); });
     this.body.querySelectorAll("[data-wk]").forEach((c) => drawWorkout(c, buildWorkout(c.dataset.wk, mins, this.ftp), this.ftp, null, stepPower));
     this.body.querySelectorAll("[data-start]").forEach((b) => b.onclick = () => { this.close(); this.app.startWorkout(b.dataset.start, mins, null); });
   }
@@ -480,7 +518,10 @@ export class Dashboard {
       <h3>Mejoras conseguidas</h3>
       <div class="card">${imps.length ? `<ul class="imps">${imps.map((i) => `<li><span class="muted">${new Date(i.date).toLocaleDateString("es-ES")}</span> ${esc(i.text)}</li>`).join("")}</ul>` : `<span class="muted">Aquí aparecerán tus récords: potencia, distancia, desnivel y mejores tiempos en rutas repetidas.</span>`}</div>
       <h3>Historial</h3>
-      <div class="card tablewrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Sesión</th><th>Tiempo</th><th>km</th><th>+m</th><th>W med.</th><th>NP</th><th>TSS</th><th></th></tr></thead><tbody>
+      ${S.length ? `<div class="glist hist-list">${[...S].reverse().map((s) => `<div class="grow static"><span class="gt"><b>${esc(s.workoutId ? WORKOUTS[s.workoutId]?.name : s.route)}${s.rampResult ? ` · FTP ${s.rampResult} W` : ""}</b>
+        <small>${new Date(s.date).toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" })} · ${fmtDur(s.durationS)} · ${num(s.distM / 1000, 1)} km · +${s.ascentM} m · ${s.avgPower} W · ${s.tss} TSS</small>
+        <span class="hist-act">${s.strava ? `<a class="small" href="${esc(s.strava)}" target="_blank" rel="noopener">Ver en Strava</a>` : `<button class="small hidden" data-strava="${s.id}">Enviar a Strava</button>`}<button class="ghost small" data-del="${s.id}">Borrar</button></span></span></div>`).join("")}</div>` : ""}
+      <div class="card tablewrap hist-table"><table class="tbl"><thead><tr><th>Fecha</th><th>Sesión</th><th>Tiempo</th><th>km</th><th>+m</th><th>W med.</th><th>NP</th><th>TSS</th><th></th></tr></thead><tbody>
         ${[...S].reverse().map((s) => `<tr><td>${new Date(s.date).toLocaleDateString("es-ES")}</td><td>${esc(s.workoutId ? WORKOUTS[s.workoutId]?.name : s.route)}${s.rampResult ? ` · <b>FTP ${s.rampResult} W</b>` : ""}</td>
           <td>${fmtDur(s.durationS)}</td><td>${num(s.distM / 1000, 1)}</td><td>${s.ascentM}</td><td>${s.avgPower}</td><td>${s.np}</td><td>${s.tss}</td>
           <td class="nowrap">${s.strava ? `<a class="small" href="${esc(s.strava)}" target="_blank" rel="noopener">En Strava</a>` : `<button class="small hidden" data-strava="${s.id}" title="Enviar a Strava">Strava</button>`}
@@ -593,7 +634,7 @@ export class Dashboard {
           <div class="card">
             <label>Nombre (opcional)<input type="text" id="dName" value="${esc(s.name)}" placeholder="Se pone solo"></label>
             <label>Duración por</label>
-            <div class="seg"><button data-mode="distance" class="${s.mode === "distance" ? "active" : ""}">Distancia</button><button data-mode="time" class="${s.mode === "time" ? "active" : ""}">Tiempo</button></div>
+            <div class="seg ios-seg"><button data-mode="distance" class="${s.mode === "distance" ? "active" : ""}">Distancia</button><button data-mode="time" class="${s.mode === "time" ? "active" : ""}">Tiempo</button></div>
             ${s.mode === "distance"
               ? `<label>Distancia: <b id="dKmV">${s.km}</b> km<input type="range" id="dKm" min="3" max="200" step="1" value="${s.km}"></label>`
               : `<label>Tiempo: <b id="dMinV">${s.minutes}</b> min <span class="muted">(rodando al 75 % de tu FTP)</span><input type="range" id="dMin" min="10" max="300" step="5" value="${s.minutes}"></label>`}
