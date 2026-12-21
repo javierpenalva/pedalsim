@@ -1,9 +1,9 @@
 // Entrenador: arma un plan de 4 semanas (3 de carga + 1 de descarga) según tu objetivo,
 // tus días disponibles y tu forma, y te da consejos cada día. Funciona sin internet.
 
-import { WORKOUTS, buildWorkout, workoutTss } from "./workouts.js";
-import { fitnessSeries, formState, estimateFtp, dayKey, parseDay, addDays } from "./analytics.js";
-import { PROFILES } from "./designer.js";
+import { WORKOUTS, buildWorkout, workoutTss } from "./workouts.js?v=20261221a";
+import { fitnessSeries, formState, estimateFtp, dayKey, parseDay, addDays } from "./analytics.js?v=20261221a";
+import { PROFILES } from "./designer.js?v=20261221a";
 
 export const GOALS = {
   ftp: { name: "Subir mi potencia (FTP)", desc: "Intervalos de calidad + base aeróbica" },
@@ -166,43 +166,42 @@ export function fullWeeks(plan) {
 export function advice({ plan, sessions, profile, nearest }) {
   const out = [];
   const h = new Date().getHours();
-  const hello = h < 13 ? "¡Buenos días!" : h < 21 ? "¡Buenas tardes!" : "¡Buenas noches!";
-  const fs = fitnessSeries(sessions, 42);
+    const fs = fitnessSeries(sessions, 42);
   const last = fs[fs.length - 1] || { ctl: 0, atl: 0, tsb: 0 };
   const st = formState(last.tsb);
 
   if (!sessions.length) {
-    out.push({ icon: "👋", text: `${hello} Soy tu entrenador. Empieza por un test de rampa para conocer tu FTP, o rueda una ruta tranquila para acostumbrarte.` });
+    out.push({ icon: "#8b949e", text: "Primer paso: un <b>test de rampa</b> para conocer tu FTP. Si prefieres, empieza con una ruta tranquila." });
   } else {
-    out.push({ icon: st.icon, text: `${hello} Tu estado: <b>${st.label}</b> (forma ${Math.round(last.ctl)}, fatiga ${Math.round(last.atl)}). ${st.tip}` });
+    out.push({ icon: st.icon, text: `Estado: <b>${st.label}</b> (forma ${Math.round(last.ctl)}, fatiga ${Math.round(last.atl)}). ${st.tip}` });
   }
 
   const today = dayKey(new Date());
   const todayItem = plan?.items.find((it) => it.date === today);
-  if (!plan) out.push({ icon: "📋", text: "Aún no tienes plan. Configura tus días y tu objetivo y pulsa <b>Crear plan</b>.", action: "plan" });
+  if (!plan) out.push({ icon: "#ff5b1f", text: "Sin plan todavía. Elige tus días y tu objetivo y pulsa <b>Crear plan</b>.", action: "plan" });
   else if (todayItem && !todayItem.done) {
-    out.push({ icon: "🎯", text: `Hoy toca: <b>${todayItem.title}</b> (${todayItem.minutes} min).`, action: "today", item: todayItem.id });
+    out.push({ icon: "#ff5b1f", text: `Hoy toca: <b>${todayItem.title}</b> (${todayItem.minutes} min).`, action: "today", item: todayItem.id });
     if (todayItem.hard && last.tsb < -25) {
-      out.push({ icon: "🛌", text: "Vas muy cargado para una sesión dura. Te propongo cambiarla por recuperación.", action: "swap", item: todayItem.id });
+      out.push({ icon: "#e5484d", text: "Vas muy cargado para una sesión dura. Te propongo cambiarla por recuperación.", action: "swap", item: todayItem.id });
     }
-  } else if (todayItem?.done) out.push({ icon: "✅", text: "Sesión de hoy hecha. ¡Bien! Descansa y come bien." });
+  } else if (todayItem?.done) out.push({ icon: "#3fb950", text: "Sesión de hoy hecha. Toca descansar." });
   else if (plan) {
     const next = plan.items.find((it) => it.date > today && !it.done);
-    out.push({ icon: "😌", text: `Hoy es día de descanso${next ? `. Próxima sesión: <b>${next.title}</b> el ${parseDay(next.date).toLocaleDateString("es-ES", { weekday: "long", day: "numeric" })}` : ""}. Si te apetece, una ruta suave nunca sobra.` });
+    out.push({ icon: "#8b949e", text: `Hoy es día de descanso${next ? `. Próxima sesión: <b>${next.title}</b> el ${parseDay(next.date).toLocaleDateString("es-ES", { weekday: "long", day: "numeric" })}` : ""}. Una ruta suave también vale.` });
   }
 
   if (plan) {
     const weekAgo = dayKey(addDays(new Date(), -7));
     const missed = plan.items.filter((it) => it.date >= weekAgo && it.date < today && !it.done && !it.skipped).length;
-    if (missed >= 2) out.push({ icon: "🔄", text: `Te has saltado ${missed} sesiones esta semana. No pasa nada: ajusto el plan a partir de hoy.`, action: "replan" });
+    if (missed >= 2) out.push({ icon: "#d9c22e", text: `Te has saltado ${missed} sesiones esta semana. Puedo reajustar el plan desde hoy.`, action: "replan" });
   }
 
   const est = estimateFtp(sessions);
   if (est && est.ftp > (profile.ftp || 0) * 1.02) {
-    out.push({ icon: "📈", text: `Según tu ${est.source}, tu FTP podría ser <b>${est.ftp} W</b> (ahora tienes ${profile.ftp} W).`, action: "ftp", value: est.ftp });
+    out.push({ icon: "#3fb950", text: `Según tu ${est.source}, tu FTP podría ser <b>${est.ftp} W</b> (ahora tienes ${profile.ftp} W).`, action: "ftp", value: est.ftp });
   }
   for (const { b, p } of nearest || []) {
-    if (p > 0.6) out.push({ icon: b.icon, text: `Estás cerca de la medalla <b>${b.name}</b>: ${b.desc.toLowerCase()} (${Math.round(p * 100)} %).` });
+    if (p > 0.6) out.push({ icon: "#eab308", text: `Estás cerca de la medalla <b>${b.name}</b>: ${b.desc.toLowerCase()} (${Math.round(p * 100)} %).` });
   }
   return out;
 }

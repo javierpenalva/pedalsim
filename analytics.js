@@ -160,11 +160,11 @@ export function fitnessSeries(sessions, days = 90, now = new Date()) {
 }
 
 export function formState(tsb) {
-  if (tsb > 15) return { label: "Muy fresco", tip: "Estás descansado: buen momento para un test o una sesión dura.", icon: "🟢" };
-  if (tsb > 5) return { label: "Fresco", tip: "Tienes energía de sobra: aprovecha las sesiones de calidad.", icon: "🟢" };
-  if (tsb > -10) return { label: "En forma", tip: "Equilibrio entre carga y descanso. Sigue el plan.", icon: "🔵" };
-  if (tsb > -25) return { label: "Cargado", tip: "Estás acumulando trabajo: es normal en semanas de carga. Duerme bien.", icon: "🟠" };
-  return { label: "Muy cansado", tip: "Demasiada fatiga: hoy mejor recuperación o descanso.", icon: "🔴" };
+  if (tsb > 15) return { label: "Muy fresco", tip: "Estás descansado: buen momento para un test o una sesión dura.", icon: "#3fb950" };
+  if (tsb > 5) return { label: "Fresco", tip: "Tienes energía de sobra: aprovecha las sesiones de calidad.", icon: "#3fb950" };
+  if (tsb > -10) return { label: "En forma", tip: "Equilibrio entre carga y descanso. Sigue el plan.", icon: "#3b82f6" };
+  if (tsb > -25) return { label: "Cargado", tip: "Estás acumulando trabajo: es normal en semanas de carga. Duerme bien.", icon: "#f0883e" };
+  return { label: "Muy cansado", tip: "Demasiada fatiga: hoy mejor recuperación o descanso.", icon: "#e5484d" };
 }
 
 /** Totales por semana (lunes a domingo) de las últimas n semanas */

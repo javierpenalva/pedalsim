@@ -4,11 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#0e141c">
+  <meta name="theme-color" content="#0a0c0f">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>PedalSim · Rodillo virtual</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='25' cy='70' r='20' fill='none' stroke='%23ff5722' stroke-width='8'/><circle cx='75' cy='70' r='20' fill='none' stroke='%23ff5722' stroke-width='8'/><path d='M25 70 L45 35 L75 70 M45 35 L65 35' stroke='%23ff5722' stroke-width='8' fill='none'/></svg>">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=20261220b">
+  <link rel="stylesheet" href="style.css?v=20261221a">
+  <link rel="stylesheet" href="ride.css?v=20261221a">
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script type="importmap">
     { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
@@ -17,64 +19,157 @@
 <body>
   <div id="scene"></div>
 
-  <!-- Datos principales -->
-  <header id="hud">
-    <div class="tile big"><span class="lbl">Potencia</span><span class="val" id="hPower">0</span><span class="unit">W</span></div>
-    <div class="tile"><span class="lbl">Cadencia</span><span class="val" id="hCad">0</span><span class="unit">rpm</span></div>
-    <div class="tile"><span class="lbl">Velocidad</span><span class="val" id="hSpeed">0.0</span><span class="unit">km/h</span></div>
-    <div class="tile"><span class="lbl">Pendiente</span><span class="val" id="hGrade">0.0</span><span class="unit">%</span></div>
-    <div class="tile t-hr"><span class="lbl">Pulso</span><span class="val" id="hHr">--</span><span class="unit">ppm</span></div>
-    <div class="tile"><span class="lbl">Distancia</span><span class="val" id="hDist">0.00</span><span class="unit" id="hDistTot">/ 0 km</span></div>
-    <div class="tile"><span class="lbl">Tiempo</span><span class="val" id="hTime">0:00</span><span class="unit" id="hAvg">media 0 W</span></div>
-    <div class="tile t-asc"><span class="lbl">Desnivel</span><span class="val" id="hAsc">0</span><span class="unit">m +</span></div>
-  </header>
-
-  <div id="climb" class="card hidden"></div>
-
-  <!-- Entrenamiento en curso -->
-  <aside id="wkHud" class="hidden">
-    <div class="wk-top"><b id="wkName">Entrenamiento</b><span id="wkLeft" class="muted"></span></div>
-    <div class="wk-step"><span id="wkStep">Calentamiento</span><b id="wkTarget">0 W</b></div>
-    <div class="wk-step"><span class="muted">Quedan en este bloque</span><b id="wkStepLeft">0:00</b></div>
-    <div class="muted" id="wkNext"></div>
-    <canvas id="wkCanvas" class="wk-canvas"></canvas>
-    <div class="row">
-      <button id="wkMinus" title="Intensidad −5 % (tecla −)">−5 %</button>
-      <span id="wkInt">100 %</span>
-      <button id="wkPlus" title="Intensidad +5 % (tecla +)">+5 %</button>
-      <button id="wkSkip" title="Saltar bloque">⏭</button>
-      <button id="wkStop" class="ghost" title="Dejar el entrenamiento y seguir rodando libre">✕</button>
-    </div>
-  </aside>
-
-  <!-- Cambio -->
-  <aside id="gear">
-    <button class="gbtn" id="gUp" title="Más duro (↑, AvPág, RB)">▲</button>
-    <div class="gear-label" id="gLabel">50×17</div>
-    <div class="gear-sub" id="gPos">7 / 20</div>
-    <div class="gear-sub" id="gDev">6,2 m</div>
-    <div class="gear-bar"><div id="gBar"></div></div>
-    <button class="gbtn" id="gDown" title="Más blando (↓, RePág, LB)">▼</button>
-    <div class="gear-target" id="gTarget">ERG 0 W</div>
-  </aside>
-
-  <!-- Barra inferior -->
-  <footer id="bottom">
-    <div id="controls">
-      <button id="btnStart" class="primary"><span class="ic">▶</span><span class="tx"> Empezar</span></button>
-      <button id="btnEnd" title="Terminar y guardar la sesión"><span class="ic">⏹</span><span class="tx"> Terminar</span></button>
-      <button id="btnCoach" title="Entrenador, progreso, medallas y diseñador (T)"><span class="ic">🏆</span><span class="tx"> Entrenador</span></button>
-      <button id="lvlPill" class="pill lvl" title="Tu nivel y medallas"><b id="lvlN">1</b><span class="lvlbar"><i id="lvlBar"></i></span></button>
-      <button id="btnCam" title="Cambiar cámara (C)"><span class="ic">🎥</span><span class="tx"> Persecución</span></button>
-      <button id="btnProfile" title="Perfil completo o próximos 3 km (P)">⛰ Ruta completa</button>
-      <span id="connPill" class="pill">Simulado</span>
+  <!-- Pantalla de pedaleo: páginas que se deslizan (en el móvil) o columnas (en PC/iPad tumbado) -->
+  <div id="ride">
+    <div id="topbar">
+      <b id="pgTitle">Rodar</b>
+      <span id="tbTime" class="tb-time">0:00</span>
       <span class="spacer"></span>
-      <button id="btnHelp" title="Atajos (H)">⌨</button>
-      <button id="btnMenu" title="Menú (M)"><span class="ic">☰</span><span class="tx"> Menú</span></button>
+      <button id="connPill" class="pill warn" title="Rodillo">Simulado</button>
+      <button id="btnCam" class="ib" title="Cambiar cámara (C)" aria-label="Cambiar cámara"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="13" height="12" rx="2.5"/><path d="M15.5 10.5 21 7.5v9l-5.5-3"/></svg></button>
+      <button id="btnCoach" class="ib" title="Entrenador, progreso y medallas (T)" aria-label="Entrenador"><svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H4.5a3 3 0 0 0 3.5 4M16 6h3.5a3 3 0 0 1-3.5 4M12 13v4M8 20h8M9.5 17h5"/></svg></button>
+      <button id="btnMenu" class="ib" title="Menú (M)" aria-label="Menú"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     </div>
-    <canvas id="profile"></canvas>
-  </footer>
-  <div id="minimap"></div>
+
+    <div id="pager">
+      <!-- 1 · Rodar -->
+      <section class="pg pg-ride" data-title="Rodar">
+        <div class="r-top">
+          <div class="r-big">
+            <div class="r-pw"><span class="lbl">Potencia</span><b class="num" id="rPw">0</b><i class="zline" id="rZone"></i></div>
+            <div><span class="lbl">Cadencia</span><b class="num" id="rCad">0</b></div>
+            <div><span class="lbl">km/h</span><b class="num" id="rSpd">0,0</b></div>
+          </div>
+          <div class="r-chips">
+            <span class="gpill" id="rGrade">0,0 %</span>
+            <span class="chip" id="rHrChip"><b id="rHr">--</b> ppm</span>
+            <span class="chip">Quedan <b id="rLeft">0</b> km</span>
+          </div>
+        </div>
+        <div class="r-card" id="rCard">
+          <div class="r-card-t">
+            <div><span class="lbl" id="rCardL1">Cima en</span><b class="num"><span id="rCardV1">0</span><span class="unit" id="rCardU1">km</span></b></div>
+            <div class="ra"><span class="lbl" id="rCardL2">Por subir</span><b class="num"><span id="rCardV2">0</span><span class="unit" id="rCardU2">m</span></b></div>
+          </div>
+          <svg id="rMini" class="chart" height="54"></svg>
+        </div>
+      </section>
+
+      <div class="side">
+        <!-- Entrenamiento (solo si hay uno en curso) -->
+        <section class="pg pg-wk hidden" data-title="Entreno">
+          <div class="core" data-core></div>
+          <aside id="wkHud">
+            <div class="wk-top"><b id="wkName">Entrenamiento</b><span id="wkLeft" class="muted"></span></div>
+            <div class="wk-now"><span class="lbl" id="wkStep">Calentamiento</span><b class="num" id="wkTarget">0 W</b></div>
+            <div class="grid g2">
+              <div><span class="lbl">Quedan en el bloque</span><b class="num" id="wkStepLeft">0:00</b></div>
+              <div><span class="lbl">Intensidad</span><b class="num" id="wkInt">100 %</b></div>
+            </div>
+            <div class="muted" id="wkNext"></div>
+            <canvas id="wkCanvas" class="wk-canvas"></canvas>
+            <div class="wk-btns">
+              <button id="wkMinus" title="Intensidad −5 % (tecla −)">−5 %</button>
+              <button id="wkPlus" title="Intensidad +5 % (tecla +)">+5 %</button>
+              <button id="wkSkip" title="Saltar bloque">Saltar bloque</button>
+              <button id="wkStop" class="ghost" title="Dejar el entrenamiento y seguir rodando libre">Dejar</button>
+            </div>
+          </aside>
+        </section>
+
+        <!-- 2 · Ruta -->
+        <section class="pg pg-route" data-title="Ruta">
+          <div class="core" data-core></div>
+          <div class="sec">
+            <div class="p-name" id="rtName">Ruta</div>
+            <div class="hero">
+              <div><span class="lbl">Quedan</span><b class="num xl"><span id="rtLeft">0</span><span class="unit">km</span></b></div>
+              <div class="ra"><b class="num m" id="rtPct">0 %</b><small>de <span id="rtTotal">0</span> km</small></div>
+            </div>
+            <div class="bar"><i id="rtBar"></i></div>
+          </div>
+          <svg id="rtProfile" class="chart" height="132"></svg>
+          <div class="sec grid">
+            <div><span class="lbl">Recorrido</span><b class="num"><span id="rtDone">0</span><span class="unit">km</span></b></div>
+            <div><span class="lbl">Subido</span><b class="num"><span id="rtUp">0</span><span class="unit">m</span></b></div>
+            <div><span class="lbl">Por subir</span><b class="num"><span id="rtUpLeft">0</span><span class="unit">m</span></b></div>
+            <div><span class="lbl">Meta en</span><b class="num" id="rtEta">--</b></div>
+            <div><span class="lbl">Media</span><b class="num"><span id="rtAvg">0</span><span class="unit">km/h</span></b></div>
+            <div><span class="lbl">Altitud</span><b class="num"><span id="rtAlt">0</span><span class="unit">m</span></b></div>
+          </div>
+          <div class="sec">
+            <span class="lbl">Lo que viene</span>
+            <ul class="next" id="rtNext"></ul>
+          </div>
+          <div class="sec"><div id="minimap"></div></div>
+        </section>
+
+        <!-- 3 · Subida -->
+        <section class="pg pg-climb" data-title="Subida">
+          <div class="core" data-core></div>
+          <div id="clNone" class="sec empty hidden">No quedan subidas en esta ruta.</div>
+          <div id="clBox">
+            <div class="sec">
+              <div class="p-name"><b id="clName">Subida 1 de 1</b> <span id="clInfo"></span></div>
+              <div class="hero two">
+                <div><span class="lbl" id="clL1">A la cima</span><b class="num xl"><span id="clV1">0</span><span class="unit">km</span></b></div>
+                <div><span class="lbl" id="clL2">Por subir</span><b class="num xl"><span id="clV2">0</span><span class="unit">m</span></b></div>
+              </div>
+              <div class="bar"><i id="clBar"></i></div>
+              <div class="bar-cap"><span id="clDone"></span><span id="clPct"></span></div>
+            </div>
+            <svg id="clProfile" class="chart" height="196"></svg>
+            <div class="sec grid">
+              <div><span class="lbl">Ahora</span><b class="num" id="clNow">0 %</b></div>
+              <div><span class="lbl">Media rest.</span><b class="num" id="clAvg">0 %</b></div>
+              <div><span class="lbl">Máx. delante</span><b class="num" id="clMax">0 %</b></div>
+              <div><span class="lbl">Cima en</span><b class="num" id="clTime">--</b></div>
+              <div><span class="lbl">VAM</span><b class="num"><span id="clVam">0</span><span class="unit">m/h</span></b></div>
+              <div><span class="lbl">Cota cima</span><b class="num"><span id="clTop">0</span><span class="unit">m</span></b></div>
+            </div>
+            <div class="sec"><div class="hard" id="clHard"><span class="gpill" id="clHardG"></span><div id="clHardT"></div></div></div>
+          </div>
+        </section>
+
+        <!-- 4 · Esfuerzo -->
+        <section class="pg pg-effort" data-title="Esfuerzo">
+          <div class="sec">
+            <div class="hero">
+              <div><span class="lbl">Potencia</span><b class="num xxl"><span id="efPw">0</span><span class="unit">W</span></b></div>
+              <div class="ra"><b id="efZone">Z1 · Recuperación</b><small id="efFtp">0 % de tu FTP</small></div>
+            </div>
+            <svg id="efZones" class="chart" height="22"></svg>
+          </div>
+          <div class="sec grid g4">
+            <div><span class="lbl">3 s</span><b class="num" id="ef3">0</b></div>
+            <div><span class="lbl">Media</span><b class="num" id="efAvg">0</b></div>
+            <div><span class="lbl">Normaliz.</span><b class="num" id="efNp">0</b></div>
+            <div><span class="lbl">W/kg</span><b class="num" id="efWkg">0</b></div>
+          </div>
+          <div class="sec"><span class="lbl">Últimos 10 min</span></div>
+          <svg id="efChart" class="chart" height="112"></svg>
+          <div class="sec grid g4">
+            <div><span class="lbl">Pulso</span><b class="num" id="efHr">--</b></div>
+            <div><span class="lbl">Cadencia</span><b class="num" id="efCad">0</b></div>
+            <div><span class="lbl">kcal</span><b class="num" id="efKcal">0</b></div>
+            <div><span class="lbl">Carga</span><b class="num" id="efTss">0</b></div>
+          </div>
+          <div class="sec"><span class="lbl">Tiempo en zonas</span><svg id="efTiz" class="chart" height="118"></svg></div>
+        </section>
+      </div>
+    </div>
+
+    <div id="dock">
+      <div class="dots" id="dots"></div>
+      <div class="ctrl">
+        <button id="btnStart" class="pp" aria-label="Empezar"></button>
+        <button id="btnEnd" class="end" title="Terminar y guardar la sesión">Terminar</button>
+        <button class="gb" id="gDown" title="Menos dureza (↓, RePág)" aria-label="Menos dureza"><svg viewBox="0 0 24 24"><path d="M5 8.5h14L12 17z"/></svg></button>
+        <div class="lvl"><span class="lbl" id="gName">Dureza</span><b class="num" id="gLabel">0</b><small id="gTarget">rodillo 0 %</small></div>
+        <button class="gb" id="gUp" title="Más dureza (↑, AvPág)" aria-label="Más dureza"><svg viewBox="0 0 24 24"><path d="M5 15.5h14L12 7z"/></svg></button>
+      </div>
+    </div>
+  </div>
 
   <!-- Panel lateral -->
   <nav id="panel" class="open">
@@ -92,12 +187,12 @@
 
     <section id="tRoute" class="tab active">
       <div id="routeInfo" class="card"></div>
-      <label class="file">📂 Abrir GPX / TCX<input type="file" id="fileInput" accept=".gpx,.tcx,application/gpx+xml"></label>
+      <label class="file">Abrir GPX / TCX<input type="file" id="fileInput" accept=".gpx,.tcx,application/gpx+xml"></label>
       <p class="muted">También puedes arrastrar el archivo a la ventana. En Strava: abre una ruta → ⋯ → Exportar GPX.</p>
       <button id="btnDemo">Cargar ruta de demostración</button>
       <div class="row">
         <label>Empezar en el km <input type="number" id="startKm" min="0" step="0.5" value="0"></label>
-        <button id="btnRestart">↺ Volver a empezar</button>
+        <button id="btnRestart">Volver a empezar</button>
       </div>
 
       <h3>Strava</h3>
@@ -106,7 +201,7 @@
         <div class="tabs small">
           <button data-slist="routes" class="active">Mis rutas</button>
           <button data-slist="activities">Actividades</button>
-          <button data-slist="segments">Segmentos ★</button>
+          <button data-slist="segments">Segmentos</button>
         </div>
         <ul id="stravaList" class="list"></ul>
       </div>
@@ -122,11 +217,11 @@
           </select></label>
         <p id="connHelp" class="muted"></p>
         <div class="row">
-          <button id="btnConnect" class="primary">🔗 Conectar rodillo</button>
+          <button id="btnConnect" class="primary">Conectar rodillo</button>
           <button id="btnDisconnect" disabled>Desconectar</button>
         </div>
         <label class="check"><input type="checkbox" id="showAll"> Mostrar todos los dispositivos (si no aparece)</label>
-        <button id="btnHr">❤ Conectar pulsómetro aparte</button>
+        <button id="btnHr">Conectar pulsómetro aparte</button>
         <p id="btNote" class="muted"></p>
       </div>
       <div class="card" id="mockBox">
@@ -162,12 +257,12 @@
       <label class="check"><input type="checkbox" id="sSeq"> Cambio secuencial (2 botones recorren todas las marchas)</label>
       <h3>Otros</h3>
       <label class="check"><input type="checkbox" id="sLoop"> Repetir la ruta al llegar a meta</label>
-      <p class="muted">El maillot y el cuadro se eligen en 🏆 Entrenador → Medallas.</p>
-      <button id="btnResetSettings" class="ghost">Restablecer ajustes</button>
+      <p class="muted">El maillot y el cuadro se eligen en Entrenador → Medallas.</p>
+      <div class="row"><button id="btnKeys">Atajos de teclado</button><button id="btnResetSettings" class="ghost">Restablecer ajustes</button></div>
     </section>
 
     <section id="tMobile" class="tab">
-      <h3>📱 Mando desde el móvil</h3>
+      <h3>Mando desde el móvil</h3>
       <div id="mobileInfo" class="card"><p class="muted">Comprobando…</p></div>
       <p class="muted">Cambia marchas, empieza/pausa, cambia la cámara y ajusta el entrenamiento desde el teléfono, y ve tus datos en grande.
       El móvil tiene que estar en la misma wifi que este PC.</p>
@@ -176,7 +271,7 @@
     </section>
 
     <section id="tLog" class="tab">
-      <div class="row"><button id="btnTcx">⬇ Descargar sesión (TCX)</button><button id="btnClearLog" class="ghost">Limpiar</button></div>
+      <div class="row"><button id="btnTcx">Descargar sesión (TCX)</button><button id="btnClearLog" class="ghost">Limpiar</button></div>
       <ul id="log" class="log"></ul>
     </section>
   </nav>
@@ -205,17 +300,17 @@
 
   <div id="finish" class="modal hidden">
     <div class="card finish-card">
-      <h2 id="finishTitle">🏁 ¡Sesión terminada!</h2>
+      <h2 id="finishTitle">Sesión terminada</h2>
       <div id="finishStats"></div>
       <div id="finishRewards"></div>
-      <div class="row"><button id="btnFinishTcx" class="primary">⬇ Descargar TCX</button><button id="btnFinishProgress">Ver mi progreso</button><button id="btnFinishClose">Cerrar</button></div>
+      <div class="row"><button id="btnFinishTcx" class="primary">Descargar TCX</button><button id="btnFinishProgress">Ver mi progreso</button><button id="btnFinishClose">Cerrar</button></div>
     </div>
   </div>
 
   <!-- Entrenador, progreso, medallas, diseñador -->
   <div id="dash" class="dash hidden">
     <div class="dash-head">
-      <strong>🏆 PedalSim</strong>
+      <strong>PedalSim</strong>
       <div class="tabs dtabs">
         <button data-dtab="coach">Entrenador</button>
         <button data-dtab="workouts">Entrenamientos</button>
@@ -230,6 +325,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="main.js?v=20261220b"></script>
+  <script type="module" src="main.js?v=20261221a"></script>
 </body>
 </html>

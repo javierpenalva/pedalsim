@@ -1,18 +1,19 @@
 // PedalSim: une todas las piezas (ruta, física, rodillo, 3D, interfaz).
 
-import { Route, parseTrackFile, demoRoute } from "./route.js";
-import { Physics, Gearbox, GEAR_PRESETS } from "./physics.js";
-import { Simulator, MODES, LEVEL_MIN, LEVEL_MAX } from "./simulator.js";
-import { FtmsTrainer, BkoolTrainer, HeartRateMonitor, MockTrainer, bluetoothAvailable } from "./trainers.js";
-import { MiniMap, Profile, Recorder, gradeColor } from "./widgets.js";
-import { store } from "./store.js";
-import { WorkoutPlayer, buildWorkout, stepPower } from "./workouts.js";
-import { summarize, improvements } from "./analytics.js";
-import { award, levelInfo, JERSEYS, FRAMES } from "./gamification.js";
-import { linkSession, fullWeeks } from "./coach.js";
-import { generateRoute } from "./designer.js";
-import { Dashboard } from "./dashboard.js";
-import { drawWorkout } from "./charts.js";
+import { Route, parseTrackFile, demoRoute } from "./route.js?v=20261221a";
+import { Physics, Gearbox, GEAR_PRESETS } from "./physics.js?v=20261221a";
+import { Simulator, MODES, LEVEL_MIN, LEVEL_MAX } from "./simulator.js?v=20261221a";
+import { FtmsTrainer, BkoolTrainer, HeartRateMonitor, MockTrainer, bluetoothAvailable } from "./trainers.js?v=20261221a";
+import { MiniMap, Recorder } from "./widgets.js?v=20261221a";
+import { RideUI } from "./pages.js?v=20261221a";
+import { store } from "./store.js?v=20261221a";
+import { WorkoutPlayer, buildWorkout, stepPower } from "./workouts.js?v=20261221a";
+import { summarize, improvements } from "./analytics.js?v=20261221a";
+import { award, levelInfo, JERSEYS, FRAMES } from "./gamification.js?v=20261221a";
+import { linkSession, fullWeeks } from "./coach.js?v=20261221a";
+import { generateRoute } from "./designer.js?v=20261221a";
+import { Dashboard } from "./dashboard.js?v=20261221a";
+import { drawWorkout } from "./charts.js?v=20261221a";
 
 const $ = (id) => document.getElementById(id);
 const fmt1 = (x) => x.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -67,7 +68,6 @@ const gearbox = new Gearbox(settings.gears);
 const sim = new Simulator({ physics, gearbox });
 const recorder = new Recorder();
 const minimap = new MiniMap($("minimap"));
-const profile = new Profile($("profile"));
 let scene = null;
 
 function applySettings() {
@@ -91,9 +91,7 @@ function applyRewards() {
 
 function updateLevelPill() {
   const li = levelInfo(store.get("game").xp || 0);
-  $("lvlN").textContent = `Nv ${li.level}`;
-  $("lvlBar").style.width = `${Math.round(li.progress * 100)}%`;
-  $("lvlPill").title = `Nivel ${li.level} · ${li.title} · faltan ${li.toNext} XP`;
+  $("btnCoach").title = `Entrenador, progreso y medallas (T) · nivel ${li.level}, ${li.title}`;
 }
 
 // ---------- rodillo ----------
@@ -111,7 +109,7 @@ mock.addEventListener("data", onTrainerData);
 function setConnPill() {
   const pill = $("connPill");
   if (trainer.kind === "mock") { pill.textContent = "Simulado"; pill.className = "pill warn"; }
-  else if (trainer.connected) { pill.textContent = `🔗 ${trainer.name}`; pill.className = "pill on"; }
+  else if (trainer.connected) { pill.textContent = trainer.name || "Rodillo"; pill.className = "pill on"; }
   else { pill.textContent = "Reconectando…"; pill.className = "pill warn"; }
   $("btnConnect").disabled = trainer.kind !== "mock";
   $("btnDisconnect").disabled = trainer.kind === "mock";
@@ -187,7 +185,7 @@ function loadRoute(route, { keepPosition = false } = {}) {
   }
   if (!keepPosition) sim.dist = Math.min(route.total - 10, Math.max(0, (parseFloat($("startKm").value) || 0) * 1000));
   minimap.setRoute(route);
-  profile.setRoute(route);
+  ui.setRoute(route);
   scene?.setRoute(route);
   setStartButton();
   $("routeInfo").innerHTML = `<strong>${escapeHtml(route.name)}</strong><br>
@@ -294,22 +292,20 @@ async function stravaLoad(kind, it) {
 function levelText(n = sim.level) { return n > 0 ? `+${n}` : `${n}`; }
 function updateGearUi() {
   if (sim.mode === "sim-level") {
+    $("gName").textContent = "Dureza";
     $("gLabel").textContent = levelText();
-    $("gPos").textContent = "dureza";
-    $("gDev").textContent = sim.level === 0 ? "como la pendiente real" : `${sim.level > 0 ? "+" : "−"}${Math.abs(sim.level)} % de pendiente`;
-    $("gBar").style.width = `${((sim.level - LEVEL_MIN) / (LEVEL_MAX - LEVEL_MIN)) * 100}%`;
     return;
   }
+  $("gName").textContent = "Marcha";
   $("gLabel").textContent = gearbox.label;
-  const p = gearbox.position;
-  $("gPos").textContent = gearbox.sequential ? `${p.index} / ${p.count}` : `plato ${p.front}/${p.fronts} · piñón ${p.index}/${p.count}`;
-  $("gDev").textContent = `${fmt1(gearbox.development)} m por pedalada`;
-  $("gBar").style.width = `${(p.index / p.count) * 100}%`;
+}
+function flashGear() {
+  const g = document.querySelector("#dock .lvl");
+  g.classList.remove("flash"); void g.offsetWidth; g.classList.add("flash");
 }
 gearbox.addEventListener("shift", () => {
   updateGearUi();
-  const g = $("gear");
-  g.classList.remove("flash"); void g.offsetWidth; g.classList.add("flash");
+  flashGear();
   saveSettings();
 });
 function shift(dir) {
@@ -318,20 +314,19 @@ function shift(dir) {
   if (n === sim.level) return;
   sim.level = settings.level = n;
   updateGearUi();
-  const g = $("gear");
-  g.classList.remove("flash"); void g.offsetWidth; g.classList.add("flash");
+  flashGear();
   saveSettings();
 }
 function shiftFront(dir) { if (sim.mode !== "sim-level") gearbox.shiftFront(dir); }
 
-/** Botón con icono + texto (en el móvil solo se ve el icono) */
-function setBtn(b, icon, text) {
-  b.innerHTML = `<span class="ic">${icon}</span><span class="tx"> ${text}</span>`;
-}
-
+const ICON_PLAY = '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 24 24"><rect x="6" y="4" width="4.2" height="16" rx="1.2"/><rect x="13.8" y="4" width="4.2" height="16" rx="1.2"/></svg>';
 function setStartButton() {
   const b = $("btnStart");
-  setBtn(b, sim.running ? "⏸" : "▶", sim.running ? "Pausa" : sim.elapsed > 0 ? "Seguir" : "Empezar");
+  b.innerHTML = sim.running ? ICON_PAUSE : `${ICON_PLAY}<span>${sim.elapsed > 0 ? "Seguir" : "Empezar"}</span>`;
+  b.setAttribute("aria-label", sim.running ? "Pausa" : "Empezar");
+  document.body.classList.toggle("riding", sim.running);
+  document.body.classList.toggle("started", sim.elapsed > 0);
 }
 function toggleRun() {
   if (!sim.route) return;
@@ -400,7 +395,7 @@ player.addEventListener("end", (e) => {
   sim.loop = settings.loop;
   $("wkHud").classList.add("hidden");
   if (reason === "silent") return;
-  if (reason === "done") { toast("💪 ¡Entrenamiento completado!", 2500); finishSession(true); }
+  if (reason === "done") { toast("Entrenamiento completado", 2500); finishSession(true); }
   else if (reason === "ramp-fail") finishSession(true, { ramp: true });
   else toast(`Has dejado «${workout.name}». Sigues rodando libre.`, 2500);
 });
@@ -479,7 +474,7 @@ function finishSession(completed, { ramp = false } = {}) {
 }
 
 function showFinish(s, { imps, res, ftpMsg, planned }) {
-  $("finishTitle").textContent = s.completed ? "🏁 ¡Sesión completada!" : "💾 Sesión guardada";
+  $("finishTitle").textContent = s.completed ? "Ruta completada" : "Sesión guardada";
   $("finishStats").innerHTML = [
     ["Tiempo", fmtTime(s.durationS)],
     ["Distancia", `${fmt2(s.distM / 1000)} km`],
@@ -492,12 +487,12 @@ function showFinish(s, { imps, res, ftpMsg, planned }) {
   ].map(([k, v]) => `<div>${k}<b>${v}</b></div>`).join("");
   const li = levelInfo(store.get("game").xp);
   let html = `<div class="rw-block"><span class="xp-big">+${res.xp} XP</span> · Nivel ${li.level} (${li.title}), faltan ${li.toNext} XP para el siguiente</div>`;
-  if (res.levelUp) html += `<div class="rw-block">🎉 <b>¡Subes al nivel ${res.levelUp}!</b></div>`;
-  if (ftpMsg) html += `<div class="rw-block">📈 ${ftpMsg}</div>`;
-  if (planned) html += `<div class="rw-block">✅ Sesión del plan cumplida: <b>${escapeHtml(planned.title)}</b></div>`;
+  if (res.levelUp) html += `<div class="rw-block"><b>Subes al nivel ${res.levelUp}!</b></div>`;
+  if (ftpMsg) html += `<div class="rw-block">${ftpMsg}</div>`;
+  if (planned) html += `<div class="rw-block">Sesión del plan cumplida: <b>${escapeHtml(planned.title)}</b></div>`;
   if (imps.length) html += `<div class="rw-block"><b>Mejoras</b><ul class="imps">${imps.map((i) => `<li>${escapeHtml(i.text)}</li>`).join("")}</ul></div>`;
   if (res.newBadges.length) html += `<div class="rw-block"><b>Medallas nuevas</b><div class="rw-badges">${res.newBadges.map((b) => `<span title="${escapeHtml(b.desc)}">${b.icon} ${escapeHtml(b.name)} <small>+${b.xp}</small></span>`).join("")}</div></div>`;
-  if (res.unlocked.length) html += `<div class="rw-block">🎁 Desbloqueado: <b>${res.unlocked.map(escapeHtml).join(", ")}</b> (elígelo en Medallas)</div>`;
+  if (res.unlocked.length) html += `<div class="rw-block">Desbloqueado: <b>${res.unlocked.map(escapeHtml).join(", ")}</b> (elígelo en Medallas)</div>`;
   $("finishRewards").innerHTML = html;
   $("finish").classList.remove("hidden");
 }
@@ -552,12 +547,7 @@ function pollGamepad() {
 // ---------- teclado ----------
 function cycleCamera() {
   if (!scene) return;
-  const name = scene.nextCamera();
-  setBtn($("btnCam"), "🎥", name);
-}
-function toggleProfile() {
-  profile.window = profile.window ? 0 : 3000;
-  $("btnProfile").textContent = profile.window ? "⛰ Próximos 3 km" : "⛰ Ruta completa";
+  toast(scene.nextCamera(), 900);
 }
 function setMockCad(v) {
   mock.targetCadence = Math.max(0, Math.min(130, v));
@@ -579,7 +569,6 @@ window.addEventListener("keydown", (e) => {
     case "s": case "S": setMockCad(mock.targetCadence - 5); break;
     case "x": case "X": setMockCad(0); break;
     case "c": case "C": cycleCamera(); break;
-    case "p": case "P": toggleProfile(); break;
     case "m": case "M": $("panel").classList.toggle("open"); break;
     case "h": case "H": case "?": $("help").classList.toggle("hidden"); break;
     case "t": case "T": dash.isOpen ? dash.close() : dash.open(); break;
@@ -603,7 +592,7 @@ function bindUi() {
   document.querySelectorAll("[data-slist]").forEach((b) => b.addEventListener("click", () => stravaList(b.dataset.slist)));
   $("btnMenu").onclick = () => $("panel").classList.toggle("open");
   $("btnClose").onclick = () => $("panel").classList.remove("open");
-  $("btnHelp").onclick = () => $("help").classList.remove("hidden");
+  $("btnKeys").onclick = () => $("help").classList.remove("hidden");
   $("btnHelpClose").onclick = () => $("help").classList.add("hidden");
   $("btnStart").onclick = toggleRun;
   $("btnEnd").onclick = () => {
@@ -611,14 +600,12 @@ function bindUi() {
     if (confirm("¿Terminar y guardar la sesión?")) finishSession(false);
   };
   $("btnCoach").onclick = () => dash.open();
-  $("lvlPill").onclick = () => dash.open("badges");
   $("btnFinishProgress").onclick = () => { $("finish").classList.add("hidden"); dash.open("progress"); };
   $("wkPlus").onclick = () => player.adjust(0.05);
   $("wkMinus").onclick = () => player.adjust(-0.05);
   $("wkSkip").onclick = () => player.skip();
   $("wkStop").onclick = () => player.stop("stop");
   $("btnCam").onclick = cycleCamera;
-  $("btnProfile").onclick = toggleProfile;
   $("gUp").onclick = () => shift(1);
   $("gDown").onclick = () => shift(-1);
   $("btnDemo").onclick = () => loadRoute(demoRoute());
@@ -640,7 +627,7 @@ function bindUi() {
     try { await hr.connect(); } catch (e) { if (e.name !== "NotFoundError") log("Pulsómetro: " + e.message, "error"); }
   };
   if (!bluetoothAvailable()) {
-    $("btNote").textContent = "⚠ Este navegador no permite Bluetooth. Usa Chrome o Edge y abre la app con python server.py (http://localhost:8000).";
+    $("btNote").textContent = "Este navegador no permite Bluetooth. Usa Chrome o Edge y abre la app con python server.py (http://localhost:8000).";
     $("btnConnect").disabled = true; $("btnHr").disabled = true;
   }
 
@@ -705,44 +692,25 @@ function bindUi() {
   };
 }
 
-// ---------- HUD ----------
+// ---------- pantalla de pedaleo ----------
+const ui = new RideUI({
+  physics,
+  getFtp: () => ftpNow(),
+  getWeight: () => settings.riderKg || 75,
+  onPage: () => minimap.invalidate(),
+});
 let hudT = 0;
 function updateHud(dt) {
   hudT += dt;
-  if (hudT < 0.1) return;
+  if (hudT < 0.25) return;
   hudT = 0;
-  const i = sim.input;
   const stale = trainer.kind !== "mock" && performance.now() - lastData > 4000;
-  $("hPower").textContent = stale ? "--" : Math.round(i.power);
-  $("hCad").textContent = stale ? "--" : Math.round(i.cadence);
-  $("hSpeed").textContent = fmt1(sim.v * 3.6);
-  const g = sim.grade * 100;
-  $("hGrade").textContent = fmt1(g);
-  $("hGrade").style.color = gradeColor(sim.grade);
-  $("hHr").textContent = i.hr ? Math.round(i.hr) : "--";
-  document.body.classList.toggle("nohr", !i.hr);
-  if (sim.route) {
-    $("hDist").textContent = fmt2(sim.dist / 1000);
-    $("hDistTot").textContent = `/ ${fmt1(sim.route.total / 1000)} km`;
-  }
-  $("hTime").textContent = fmtTime(sim.elapsed);
-  $("hAvg").textContent = `media ${Math.round(sim.avgPower)} W`;
-  $("hAsc").textContent = Math.round(sim.stats.ascent);
+  ui.setWorkout(!!player.active);
+  ui.update(sim, { stale });
   updateWorkoutHud();
-  $("gTarget").textContent = player.active ? `Entrenamiento: ${Math.round(sim.targetPower)} W (ERG)` : sim.mode === "erg-gears"
-    ? `Rodillo: ${Math.round(sim.targetPower)} W${sim.engaged ? "" : " · rueda libre"}`
-    : `Rodillo: ${fmt1(sim.trainerGrade * 100)} %`;
-
-  // próxima subida
-  const c = sim.route?.nextClimb(sim.dist);
-  const box = $("climb");
-  if (c && c.start - sim.dist < 5000) {
-    box.classList.remove("hidden");
-    const inClimb = c.start <= sim.dist + 1;
-    box.innerHTML = inClimb
-      ? `⛰ Subiendo: quedan <b>${fmt2((c.start + c.length - sim.dist) / 1000)} km</b> al ${fmt1(sim.route.avgGrade(sim.dist, c.start + c.length) * 100)} %`
-      : `⛰ Subida en ${fmt2((c.start - sim.dist) / 1000)} km: <b>${fmt1(c.length / 1000)} km al ${fmt1(c.avg * 100)} %</b>`;
-  } else box.classList.add("hidden");
+  $("gTarget").textContent = player.active ? `ERG ${Math.round(sim.targetPower)} W` : sim.mode === "erg-gears"
+    ? `${Math.round(sim.targetPower)} W${sim.engaged ? "" : " · libre"}`
+    : `rodillo ${fmt1(sim.trainerGrade * 100)} %`;
   setConnPillStale(stale);
 }
 function setConnPillStale(stale) {
@@ -765,6 +733,7 @@ function simStep() {
     if (player.active && sim.running) player.tick(h, sim.input.cadence);
     sim.ergOverride = player.active ? player.power : null;
     sim.tick(h);
+    if (sim.running) ui.tick(h, sim.input.power);
     if (sim.running && sim.route) {
       const [lat, lon] = sim.route.latLonAt(sim.dist);
       recorder.add(sim.elapsed, {
@@ -779,9 +748,8 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  scene?.update(dt, sim.dist, sim.v, sim.input.cadence);
+  if (ui.sceneVisible) scene?.update(dt, sim.dist, sim.v, sim.input.cadence);
   minimap.update(sim.dist);
-  profile.draw(sim.dist);
   updateHud(dt);
   requestAnimationFrame(frame);
 }
@@ -845,7 +813,7 @@ async function remotePush() {
     const was = remote.phoneSeen != null && remote.phoneSeen < 5;
     remote.phoneSeen = j.phoneSeen;
     const now = j.phoneSeen != null && j.phoneSeen < 5;
-    if (now && !was) toast("📱 Móvil conectado como mando");
+    if (now && !was) toast("Móvil conectado como mando");
   } catch { /* servidor parado */ }
 }
 async function remoteLoop() {
@@ -901,12 +869,13 @@ async function init() {
     onFtpChange: () => { if (player.active) player.ftp = ftpNow(); },
   });
   bindUi();
+  if (matchMedia("(max-width: 999px)").matches) $("panel").classList.remove("open");
   applySettings();
   updateGearUi();
   setConnPill();
   updateLevelPill();
   try {
-    const { Scene3D } = await import("./scene3d.js");
+    const { Scene3D } = await import("./scene3d.js?v=20261221a");
     scene = new Scene3D($("scene"));
     applySettings();
     applyRewards();

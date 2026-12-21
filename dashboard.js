@@ -1,12 +1,12 @@
 // Ventana del entrenador: plan, entrenamientos, progreso, medallas y diseñador de rutas.
 
-import { GOALS, generatePlan, replan, itemStatus, swapToRecovery, advice } from "./coach.js";
-import { WORKOUTS, buildWorkout, workoutTss, stepPower } from "./workouts.js";
-import { fitnessSeries, formState, weekly, totals, records, BEST_DURATIONS, DURATION_NAMES, dayKey, parseDay, addDays } from "./analytics.js";
-import { BADGES, levelInfo, JERSEYS, FRAMES, isUnlocked, needText, nearestBadges, xpForLevel } from "./gamification.js";
-import { PROFILES, TEMPLATES, DEFAULT_SPEC, generateRoute, estimateTime, routeToGpx } from "./designer.js";
-import { lineChart, barChart, drawWorkout, ZONES, SERIES } from "./charts.js";
-import { Profile } from "./widgets.js";
+import { GOALS, generatePlan, replan, itemStatus, swapToRecovery, advice } from "./coach.js?v=20261221a";
+import { WORKOUTS, buildWorkout, workoutTss, stepPower } from "./workouts.js?v=20261221a";
+import { fitnessSeries, formState, weekly, totals, records, BEST_DURATIONS, DURATION_NAMES, dayKey, parseDay, addDays } from "./analytics.js?v=20261221a";
+import { BADGES, levelInfo, JERSEYS, FRAMES, isUnlocked, needText, nearestBadges, xpForLevel } from "./gamification.js?v=20261221a";
+import { PROFILES, TEMPLATES, DEFAULT_SPEC, generateRoute, estimateTime, routeToGpx } from "./designer.js?v=20261221a";
+import { lineChart, barChart, drawWorkout, ZONES, SERIES } from "./charts.js?v=20261221a";
+import { Profile } from "./widgets.js?v=20261221a";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fmtDur = (s) => {
@@ -69,7 +69,7 @@ export class Dashboard {
       <div class="dgrid">
         <div class="dcol">
           <h3>Tu entrenador</h3>
-          ${tips.map((t) => `<div class="tip"><span class="tip-i">${t.icon}</span><div>${t.text}${t.action ? `<div class="tip-a">${btn(t)}</div>` : ""}</div></div>`).join("")}
+          ${tips.map((t) => `<div class="tip"><span class="tip-i" style="background:${t.icon || "var(--line)"}"></span><div>${t.text}${t.action ? `<div class="tip-a">${btn(t)}</div>` : ""}</div></div>`).join("")}
           <h3>Tu perfil</h3>
           <div class="card">
             <label>Objetivo<select id="cGoal">${Object.entries(GOALS).map(([k, g]) => `<option value="${k}" ${p.goal === k ? "selected" : ""}>${g.name}</option>`).join("")}</select></label>
@@ -119,7 +119,7 @@ export class Dashboard {
       if (!this.profile.days.length) { this.app.toast("Marca al menos un día"); return; }
       this.store.set("plan", plan ? replan(plan, this.profile, this.sessions) : generatePlan(this.profile, this.sessions));
       this.selected = null;
-      this.app.toast("Plan listo 💪");
+      this.app.toast("Plan listo");
     } else if (act === "replan") {
       this.store.set("plan", replan(plan, this.profile, this.sessions));
       this.app.toast("Plan ajustado");
@@ -160,7 +160,7 @@ export class Dashboard {
         if (!it) { html += `<div class="cal-d${cls}"><span class="cal-n">${parseDay(date).getDate()}</span></div>`; continue; }
         const st = itemStatus(it, today);
         const color = it.kind === "workout" ? WORKOUTS[it.workoutId]?.color : "#26a69a";
-        const icon = { done: "✅", missed: "✖", skipped: "⏭", today: "▶", future: "" }[st];
+        const icon = { done: "✓", missed: "✕", skipped: "–", today: "›", future: "" }[st];
         html += `<div class="cal-d${cls}"><span class="cal-n">${parseDay(date).getDate()}</span>
           <div class="cal-item st-${st} ${this.selected === it.id ? "sel" : ""}" data-id="${it.id}" style="--c:${color}">
             <b>${icon} ${esc(it.title)}</b><small>${it.minutes} min · ${it.tss} TSS</small></div></div>`;
@@ -182,7 +182,7 @@ export class Dashboard {
       <h3 style="margin-top:0">${esc(it.title)} · ${parseDay(it.date).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" })}</h3>
       <p>${esc(desc)}</p>
       ${wk ? `<canvas class="wk-canvas" id="cWk"></canvas><div class="zones">${ZONES.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("")}</div>` : ""}
-      <p class="muted">${it.minutes} min · ${it.tss} TSS previstos${st === "done" ? " · ✅ hecha" : st === "missed" ? " · no se hizo" : ""}</p>
+      <p class="muted">${it.minutes} min · ${it.tss} TSS previstos${st === "done" ? " · hecha" : st === "missed" ? " · no se hizo" : ""}</p>
       <div class="row">
         ${st !== "done" ? `<button data-act="start" data-id="${it.id}" class="primary">▶ Empezar</button>` : ""}
         ${st !== "done" ? `<button data-act="skip" data-id="${it.id}">${it.skipped ? "Recuperar" : "Saltar"}</button>` : ""}
@@ -228,7 +228,7 @@ export class Dashboard {
       <div class="stats">
         ${tile("Sesiones", t.rides)}${tile("Distancia", num(t.km, 0), "km")}${tile("Tiempo", num(t.hours, 1), "horas")}
         ${tile("Desnivel", num(t.ascent, 0), "m")}${tile("FTP", this.ftp, `${num(this.ftp / kg, 2)} W/kg`)}
-        ${tile("Estado", `${st.icon} ${st.label}`, `forma ${Math.round(last.ctl)} · fatiga ${Math.round(last.atl)}`)}
+        ${tile("Estado", `<i class="dot" style="background:${st.icon}"></i>${st.label}`, `forma ${Math.round(last.ctl)} · fatiga ${Math.round(last.atl)}`)}
         ${tile("Racha", t.streak, `días (mejor: ${t.bestStreak})`)}
       </div>
       ${S.length ? "" : `<div class="card">Todavía no hay sesiones. Cuando termines una, aquí verás tu evolución, tus récords y tus mejoras.</div>`}
@@ -245,9 +245,9 @@ export class Dashboard {
       <div class="card tablewrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Sesión</th><th>Tiempo</th><th>km</th><th>+m</th><th>W med.</th><th>NP</th><th>TSS</th><th></th></tr></thead><tbody>
         ${[...S].reverse().map((s) => `<tr><td>${new Date(s.date).toLocaleDateString("es-ES")}</td><td>${esc(s.workoutId ? WORKOUTS[s.workoutId]?.name : s.route)}${s.rampResult ? ` · <b>FTP ${s.rampResult} W</b>` : ""}</td>
           <td>${fmtDur(s.durationS)}</td><td>${num(s.distM / 1000, 1)}</td><td>${s.ascentM}</td><td>${s.avgPower}</td><td>${s.np}</td><td>${s.tss}</td>
-          <td><button class="ghost small" data-del="${s.id}" title="Borrar sesión">🗑</button></td></tr>`).join("")}
+          <td><button class="ghost small" data-del="${s.id}" title="Borrar sesión">Borrar</button></td></tr>`).join("")}
       </tbody></table></div>
-      <div class="row"><button id="pExport">⬇ Copia de seguridad</button><label class="file">⬆ Restaurar copia<input type="file" id="pImport" accept=".json"></label>
+      <div class="row"><button id="pExport">Copia de seguridad</button><label class="file">Restaurar copia<input type="file" id="pImport" accept=".json"></label>
       <span class="muted">${this.store.server ? "Tus datos se guardan en la carpeta data/ del PC." : "Sin servidor: los datos solo están en este navegador."}</span></div>`;
 
     if (S.length) {
@@ -310,7 +310,7 @@ export class Dashboard {
       const ok = isUnlocked(it, g);
       const sw = kind === "jersey" ? jerseySwatch(it) : `background:${it.color}`;
       return `<button class="reward ${cur === id ? "sel" : ""} ${ok ? "" : "locked"}" data-${kind}="${id}" ${ok ? "" : "disabled"} title="${esc(it.name)}${ok ? "" : " · " + esc(needText(it))}">
-        <span class="sw" style="${sw}"></span><small>${esc(it.name)}</small>${ok ? "" : `<em>🔒 ${esc(needText(it))}</em>`}</button>`;
+        <span class="sw" style="${sw}"></span><small>${esc(it.name)}</small>${ok ? "" : `<em>${esc(needText(it))}</em>`}</button>`;
     }).join("");
 
     this.body.innerHTML = `
@@ -327,7 +327,7 @@ export class Dashboard {
         const when = g.badges?.[b.id];
         let p = 0; try { p = Math.min(1, b.progress(ctx)); } catch { /* */ }
         return `<div class="badge ${when ? "got" : ""}"><span class="b-i">${b.icon}</span><b>${esc(b.name)}</b><small>${esc(b.desc)}</small>
-          ${when ? `<em>✔ ${new Date(when).toLocaleDateString("es-ES")} · +${b.xp} XP</em>` : `<div class="bar"><div style="width:${Math.round(p * 100)}%"></div></div><em>${Math.round(p * 100)} % · +${b.xp} XP</em>`}</div>`;
+          ${when ? `<em>${new Date(when).toLocaleDateString("es-ES")} · +${b.xp} XP</em>` : `<div class="bar"><div style="width:${Math.round(p * 100)}%"></div></div><em>${Math.round(p * 100)} % · +${b.xp} XP</em>`}</div>`;
       }).join("")}</div>`).join("")}
       <p class="muted">XP para cada nivel: ${[2, 3, 5, 10, 15, 20].map((n) => `nivel ${n} = ${num(xpForLevel(n))}`).join(" · ")}</p>`;
 
@@ -358,7 +358,7 @@ export class Dashboard {
             ${["puerto", "puertos", "final"].includes(s.profile) ? `<label>Pendiente media de las subidas: <b id="dCgV">${s.climbGrade}</b> %<input type="range" id="dCg" min="3" max="12" step="0.5" value="${s.climbGrade}"></label>` : ""}
             <label>Pendiente máxima: <b id="dMgV">${s.maxGrade}</b> %<input type="range" id="dMg" min="4" max="25" step="1" value="${s.maxGrade}"></label>
             <label class="check"><input type="checkbox" id="dLoop" ${s.loop ? "checked" : ""} ${s.profile === "final" ? "disabled" : ""}> Circuito (acaba donde empieza)</label>
-            <div class="row"><button id="dSeed">🎲 Otra variante</button></div>
+            <div class="row"><button id="dSeed">Otra variante</button></div>
           </div>
         </div>
         <div class="dcol wide">
@@ -367,11 +367,11 @@ export class Dashboard {
             <div class="prev"><canvas id="dProfile"></canvas><svg id="dMap"></svg></div>
             <div id="dStats" class="stats small"></div>
             <div id="dClimbs" class="muted"></div>
-            <div class="row"><button class="primary" id="dRide">▶ Rodar ahora</button><button id="dSave">💾 Guardar en mis rutas</button><button id="dGpx">⬇ GPX</button></div>
+            <div class="row"><button class="primary" id="dRide">Rodar ahora</button><button id="dSave">Guardar en mis rutas</button><button id="dGpx">Descargar GPX</button></div>
           </div>
           <h3>Mis rutas</h3>
           <div class="card">${lib.length ? `<ul class="list">${lib.map((r) => `<li><div class="row" style="margin:0"><span style="flex:1">${esc(r.name)}<small>${num(r.km, 1)} km · +${r.ascent} m · ${PROFILES[r.spec.profile]?.name || ""}</small></span>
-            <button data-ride="${r.id}" class="primary small">▶</button><button data-edit="${r.id}" class="small">Editar</button><button data-rdel="${r.id}" class="ghost small">🗑</button></div></li>`).join("")}</ul>` : `<span class="muted">Guarda aquí las rutas que te gusten para repetirlas y mejorar tu tiempo.</span>`}</div>
+            <button data-ride="${r.id}" class="primary small">Rodar</button><button data-edit="${r.id}" class="small">Editar</button><button data-rdel="${r.id}" class="ghost small">🗑</button></div></li>`).join("")}</ul>` : `<span class="muted">Guarda aquí las rutas que te gusten para repetirlas y mejorar tu tiempo.</span>`}</div>
         </div>
       </div>`;
 
