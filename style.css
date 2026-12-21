@@ -250,3 +250,27 @@ button.small { padding: 3px 8px; font-size: 0.8rem; }
 .week-stats small.up { color: var(--ok); }
 .week-stats small.down { color: #ff8a80; }
 .week-card p { margin: 0; }
+
+/* Metas */
+.goal-card { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; border-left: 3px solid var(--ok); }
+.goal-card.pace-tight { border-left-color: var(--warn); }
+.goal-card.pace-behind, .goal-card.pace-late { border-left-color: var(--err); }
+.goal-card.pace-done { border-left-color: var(--accent); }
+.goal-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.goal-head b { font-size: 16px; }
+.goal-pace { font-size: 12px; white-space: nowrap; color: var(--ok); }
+.pace-tight .goal-pace { color: var(--warn); }
+.pace-behind .goal-pace, .pace-late .goal-pace { color: var(--err); }
+.pace-done .goal-pace { color: var(--accent); font-weight: 600; }
+.goal-bar { position: relative; height: 8px; border-radius: 4px; background: var(--surface2); }
+.goal-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--ok); }
+.pace-tight .goal-bar i { background: var(--warn); }
+.pace-behind .goal-bar i, .pace-late .goal-bar i { background: var(--err); }
+.pace-done .goal-bar i { background: var(--accent); }
+.goal-bar s { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--fg); opacity: 0.6; }
+.goal-meta { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.goal-card p { margin: 0; font-size: 13px; line-height: 1.4; }
+.goal-tip { color: var(--text2); }
+.goal-new summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
+.goal-new[open] { display: flex; flex-direction: column; gap: 8px; }
+.goal-won { border-left: 3px solid var(--accent); padding-left: 10px; }

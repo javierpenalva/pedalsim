@@ -1,23 +1,24 @@
 // PedalSim: une todas las piezas (ruta, física, rodillo, 3D, interfaz).
 
-import { Route, parseTrackFile, demoRoute } from "./route.js?v=20261221f";
-import { Physics, Gearbox, GEAR_PRESETS } from "./physics.js?v=20261221f";
-import { Simulator, MODES, LEVEL_MIN, LEVEL_MAX } from "./simulator.js?v=20261221f";
-import { FtmsTrainer, BkoolTrainer, HeartRateMonitor, MockTrainer, bluetoothAvailable } from "./trainers.js?v=20261221f";
-import { MiniMap, Recorder } from "./widgets.js?v=20261221f";
-import { RideUI } from "./pages.js?v=20261221f";
-import { store } from "./store.js?v=20261221f";
-import { WorkoutPlayer, buildWorkout, stepPower } from "./workouts.js?v=20261221f";
-import { summarize, improvements } from "./analytics.js?v=20261221f";
-import { award, levelInfo, JERSEYS, FRAMES } from "./gamification.js?v=20261221f";
-import { linkSession, fullWeeks } from "./coach.js?v=20261221f";
-import { generateRoute } from "./designer.js?v=20261221f";
-import { Dashboard } from "./dashboard.js?v=20261221f";
-import { drawWorkout } from "./charts.js?v=20261221f";
-import { saveTrack, loadTrack, deliverTCX, stravaUploadStatus, uploadToStrava } from "./export.js?v=20261221f";
-import { Ghost } from "./ghost.js?v=20261221f";
-import { TerrainAlerts } from "./alerts.js?v=20261221f";
-import { CLIMBS, climbRoute } from "./climbs.js?v=20261221f";
+import { Route, parseTrackFile, demoRoute } from "./route.js?v=20261221h";
+import { Physics, Gearbox, GEAR_PRESETS } from "./physics.js?v=20261221h";
+import { Simulator, MODES, LEVEL_MIN, LEVEL_MAX } from "./simulator.js?v=20261221h";
+import { FtmsTrainer, BkoolTrainer, HeartRateMonitor, MockTrainer, bluetoothAvailable } from "./trainers.js?v=20261221h";
+import { MiniMap, Recorder } from "./widgets.js?v=20261221h";
+import { RideUI } from "./pages.js?v=20261221h";
+import { store } from "./store.js?v=20261221h";
+import { WorkoutPlayer, buildWorkout, stepPower } from "./workouts.js?v=20261221h";
+import { summarize, improvements } from "./analytics.js?v=20261221h";
+import { award, levelInfo, JERSEYS, FRAMES } from "./gamification.js?v=20261221h";
+import { linkSession, fullWeeks } from "./coach.js?v=20261221h";
+import { generateRoute } from "./designer.js?v=20261221h";
+import { Dashboard } from "./dashboard.js?v=20261221h";
+import { drawWorkout } from "./charts.js?v=20261221h";
+import { saveTrack, loadTrack, deliverTCX, stravaUploadStatus, uploadToStrava } from "./export.js?v=20261221h";
+import { Ghost } from "./ghost.js?v=20261221h";
+import { evaluate as evalGoal, goalTitle } from "./goals.js?v=20261221h";
+import { TerrainAlerts } from "./alerts.js?v=20261221h";
+import { CLIMBS, climbRoute } from "./climbs.js?v=20261221h";
 
 const $ = (id) => document.getElementById(id);
 const fmt1 = (x) => x.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -607,6 +608,15 @@ function finishSession(completed, { ramp = false } = {}) {
     routePr: imps.some((i) => i.kind === "route"),
   });
   store.save("game");
+  // metas conseguidas con esta sesión
+  const goalsDone = [];
+  for (const g of profile.goals || []) {
+    if (g.achieved) continue;
+    try {
+      if (evalGoal(g, { sessions, profile, weight: settings.riderKg || 75, physics }).done) { g.achieved = new Date().toISOString(); goalsDone.push(g); }
+    } catch (e) { log("Meta: " + e.message, "warn"); }
+  }
+  if (goalsDone.length) { store.save("profile"); alerts.say(`¡Meta conseguida: ${goalTitle(goalsDone[0])}!`); }
   updateLevelPill();
   applyRewards();
 
@@ -614,14 +624,14 @@ function finishSession(completed, { ramp = false } = {}) {
   saveTrack(s.id, lastRecording).catch((e) => log("No se pudo guardar la grabación para Strava: " + e.message, "warn"));
   recorder.reset();
   log(`Sesión guardada: ${fmtTime(s.durationS)}, ${s.tss} TSS, +${res.xp} XP`, "ok");
-  showFinish(s, { imps, res, ftpMsg, planned });
+  showFinish(s, { imps, res, ftpMsg, planned, goalsDone });
   session = { plannedId: null, workoutId: null };
   // vuelve al principio de la ruta, sin guardar otra vez
   sim.setRoute(sim.route);
   setStartButton();
 }
 
-function showFinish(s, { imps, res, ftpMsg, planned }) {
+function showFinish(s, { imps, res, ftpMsg, planned, goalsDone = [] }) {
   $("finishTitle").textContent = s.completed ? "Ruta completada" : "Sesión guardada";
   $("finishStats").innerHTML = [
     ["Tiempo", fmtTime(s.durationS)],
@@ -637,6 +647,7 @@ function showFinish(s, { imps, res, ftpMsg, planned }) {
   let html = `<div class="rw-block"><span class="xp-big">+${res.xp} XP</span> · Nivel ${li.level} (${li.title}), faltan ${li.toNext} XP para el siguiente</div>`;
   if (res.levelUp) html += `<div class="rw-block"><b>Subes al nivel ${res.levelUp}!</b></div>`;
   if (ftpMsg) html += `<div class="rw-block">${ftpMsg}</div>`;
+  for (const g of goalsDone) html += `<div class="rw-block goal-won"><b>¡Meta conseguida!</b> ${escapeHtml(goalTitle(g))}</div>`;
   if (planned) html += `<div class="rw-block">Sesión del plan cumplida: <b>${escapeHtml(planned.title)}</b></div>`;
   if (imps.length) html += `<div class="rw-block"><b>Mejoras</b><ul class="imps">${imps.map((i) => `<li>${escapeHtml(i.text)}</li>`).join("")}</ul></div>`;
   if (res.newBadges.length) html += `<div class="rw-block"><b>Medallas nuevas</b><div class="rw-badges">${res.newBadges.map((b) => `<span title="${escapeHtml(b.desc)}">${b.icon} ${escapeHtml(b.name)} <small>+${b.xp}</small></span>`).join("")}</div></div>`;
@@ -1018,7 +1029,7 @@ async function remoteInit() {
 }
 
 // ---------- arranque ----------
-export const VERSION = "20261221f";
+export const VERSION = "20261221h";
 window.addEventListener("error", (e) => { log(`Error: ${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})`, "error"); toast(`Error: ${e.message}`, 5000); });
 window.addEventListener("unhandledrejection", (e) => { const m = e.reason?.message || String(e.reason); log(`Error: ${m}`, "error"); toast(`Error: ${m}`, 5000); });
 let dash;
@@ -1043,7 +1054,7 @@ async function init() {
   setConnPill();
   updateLevelPill();
   try {
-    const { Scene3D } = await import("./scene3d.js?v=20261221f");
+    const { Scene3D } = await import("./scene3d.js?v=20261221h");
     scene = new Scene3D($("scene"));
     applySettings();
     applyRewards();

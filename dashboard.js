@@ -1,16 +1,27 @@
 // Ventana del entrenador: plan, entrenamientos, progreso, medallas y diseñador de rutas.
 
-import { GOALS, generatePlan, replan, itemStatus, swapToRecovery, advice } from "./coach.js?v=20261221f";
-import { WORKOUTS, buildWorkout, workoutTss, stepPower } from "./workouts.js?v=20261221f";
-import { weekSummary, fitnessSeries, formState, weekly, totals, records, BEST_DURATIONS, DURATION_NAMES, dayKey, parseDay, addDays } from "./analytics.js?v=20261221f";
-import { BADGES, levelInfo, JERSEYS, FRAMES, isUnlocked, needText, nearestBadges, xpForLevel } from "./gamification.js?v=20261221f";
-import { PROFILES, TEMPLATES, DEFAULT_SPEC, generateRoute, estimateTime, routeToGpx } from "./designer.js?v=20261221f";
-import { lineChart, barChart, drawWorkout, ZONES, SERIES } from "./charts.js?v=20261221f";
-import { Profile } from "./widgets.js?v=20261221f";
-import { trackIds } from "./export.js?v=20261221f";
-import { CLIMBS, climbKms, climbMax, climbRoute } from "./climbs.js?v=20261221f";
-import { gcol, hms } from "./pages.js?v=20261221f";
+import { GOALS, generatePlan, replan, itemStatus, swapToRecovery, advice } from "./coach.js?v=20261221h";
+import { WORKOUTS, buildWorkout, workoutTss, stepPower } from "./workouts.js?v=20261221h";
+import { weekSummary, fitnessSeries, formState, weekly, totals, records, BEST_DURATIONS, DURATION_NAMES, dayKey, parseDay, addDays } from "./analytics.js?v=20261221h";
+import { BADGES, levelInfo, JERSEYS, FRAMES, isUnlocked, needText, nearestBadges, xpForLevel } from "./gamification.js?v=20261221h";
+import { PROFILES, TEMPLATES, DEFAULT_SPEC, generateRoute, estimateTime, routeToGpx } from "./designer.js?v=20261221h";
+import { lineChart, barChart, drawWorkout, ZONES, SERIES } from "./charts.js?v=20261221h";
+import { Profile } from "./widgets.js?v=20261221h";
+import { trackIds } from "./export.js?v=20261221h";
+import { CLIMBS, climbKms, climbMax, climbRoute } from "./climbs.js?v=20261221h";
+import { GOAL_TYPES, goalTitle, evaluate, goalAdvice, hm } from "./goals.js?v=20261221h";
+import { gcol, hms } from "./pages.js?v=20261221h";
 
+const n1 = (x) => Number(x).toLocaleString("es-ES", { maximumFractionDigits: 1 });
+const hmsIn = (s) => { s = Math.round(s); return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
+/** "1:30:00", "1:30" (h:mm) o "95" (minutos) → segundos */
+const parseHms = (t) => {
+  const p = String(t).split(":").map((x) => parseFloat(x));
+  if (p.some((x) => !Number.isFinite(x))) return NaN;
+  if (p.length === 3) return p[0] * 3600 + p[1] * 60 + p[2];
+  if (p.length === 2) return p[0] * 3600 + p[1] * 60;
+  return p[0] * 60;
+};
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fmtDur = (s) => {
   const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
@@ -54,6 +65,116 @@ export class Dashboard {
   }
 
   refresh() { if (this.isOpen) this.show(this.tab); }
+
+  // ================= METAS =================
+  goalCtx() {
+    return { sessions: this.sessions, profile: this.profile, weight: this.app.settings.riderKg || 75, physics: this.app.physics };
+  }
+
+  goalsHtml() {
+    const goals = this.profile.goals || [];
+    const ctx = this.goalCtx();
+    const cards = goals.map((g) => {
+      const ev = evaluate(g, ctx);
+      const left = ev.done ? (g.achieved ? `Conseguida el ${new Date(g.achieved).toLocaleDateString("es-ES")}` : "Conseguida")
+        : ev.daysLeft >= 0 ? `Quedan ${ev.daysLeft} días (hasta el ${new Date(g.deadline).toLocaleDateString("es-ES")})` : `El plazo acabó el ${new Date(g.deadline).toLocaleDateString("es-ES")}`;
+      const action = !ev.done && g.type === "climb" ? `<button class="small primary" data-gride="${g.climbId}">Subir el puerto</button>`
+        : !ev.done && ["ftp", "wkg"].includes(g.type) && /test de rampa/i.test(goalAdvice(g, ev, ctx)) ? `<button class="small primary" data-gtest="1">Hacer test de rampa</button>` : "";
+      return `<div class="card goal-card pace-${ev.pace}">
+        <div class="goal-head"><b>${esc(goalTitle(g))}</b><span class="goal-pace">${ev.paceTxt}</span></div>
+        <div class="goal-bar" role="progressbar" aria-valuenow="${Math.round(ev.pct * 100)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.round(ev.pct * 100)}%"></i><s style="left:${Math.round(ev.timeFrac * 100)}%" title="Dónde deberías ir hoy"></s></div>
+        <div class="goal-meta"><span>${esc(ev.curTxt)}</span><span class="muted">${left}</span></div>
+        ${ev.extra ? `<p class="muted">${esc(ev.extra)}</p>` : ""}
+        <p class="goal-tip">${esc(goalAdvice(g, ev, ctx))}</p>
+        <div class="row">${action}<button class="ghost small" data-gdel="${g.id}">Borrar meta</button></div>
+      </div>`;
+    }).join("");
+    const in8 = new Date(Date.now() + 56 * 86400000).toISOString().slice(0, 10);
+    return `<h3>Tus metas</h3>
+      ${cards || `<div class="card muted">Ponte una meta concreta con fecha: el entrenador orienta el plan hacia ella y te dice si vas a tiempo.</div>`}
+      <details class="card goal-new" ${goals.length ? "" : "open"}>
+        <summary>Nueva meta</summary>
+        <label>Tipo<select id="gType">${Object.entries(GOAL_TYPES).map(([k, t]) => `<option value="${k}">${t.name}</option>`).join("")}</select></label>
+        <label id="gClimbL" class="hidden">Puerto<select id="gClimb">${CLIMBS.map((c) => `<option value="${c.id}">${esc(c.name)} (${esc(c.from)})</option>`).join("")}</select></label>
+        <div class="grid2">
+          <label><span id="goalTargetL">Objetivo</span><input id="goalTarget" inputmode="decimal" autocomplete="off"></label>
+          <label id="gWeeksL" class="hidden">Durante (semanas)<input id="gWeeks" type="number" min="2" max="52" value="8"></label>
+          <label>Fecha límite<input id="gDate" type="date" value="${in8}"></label>
+        </div>
+        <p class="muted" id="gHint"></p>
+        <div class="row"><button class="primary" id="gSave">Guardar meta</button></div>
+      </details>`;
+  }
+
+  bindGoals() {
+    const $b = (id) => this.body.querySelector("#" + id);
+    if (!$b("gType")) return;
+    const kg = this.app.settings.riderKg || 75;
+    const sync = () => {
+      const t = $b("gType").value;
+      $b("gClimbL").classList.toggle("hidden", t !== "climb");
+      $b("gWeeksL").classList.toggle("hidden", t !== "weekly");
+      $b("goalTargetL").textContent = { ftp: "FTP (W)", wkg: "W/kg", climb: "Tiempo (h:mm:ss)", long: "Minutos", distance: "Kilómetros", weekly: "Salidas por semana" }[t];
+      // propuesta razonable a partir de lo que ya haces
+      const ftp = this.profile.ftp;
+      let sug = "";
+      if (t === "ftp") sug = Math.round(ftp * 1.08 / 5) * 5;
+      else if (t === "wkg") sug = n1(Math.ceil((ftp / kg) * 10 + 2) / 10);
+      else if (t === "climb") {
+        const c = CLIMBS.find((x) => x.id === $b("gClimb").value);
+        const est = estimateTime(c._route || (c._route = climbRoute(c)), this.app.physics, ftp * 0.9);
+        sug = hmsIn(est * 0.93);
+      } else if (t === "long") sug = Math.max(60, Math.round((Math.max(0, ...this.sessions.map((x) => x.durationS)) / 60) * 1.25 / 15) * 15);
+      else if (t === "distance") sug = Math.max(30, Math.round((Math.max(0, ...this.sessions.map((x) => x.distM)) / 1000) * 1.25 / 5) * 5);
+      else if (t === "weekly") sug = Math.max(2, this.profile.days.length || 3);
+      $b("goalTarget").value = sug;
+      $b("gHint").textContent = `${GOAL_TYPES[t].hint}. Te propongo un objetivo algo por encima de lo que haces ahora.`;
+    };
+    $b("gType").onchange = sync;
+    $b("gClimb").onchange = sync;
+    sync();
+    $b("gSave").onclick = () => {
+      const type = $b("gType").value;
+      const raw = $b("goalTarget").value.trim().replace(",", ".");
+      let target = type === "climb" ? parseHms(raw) : parseFloat(raw);
+      if (!(target > 0)) { this.app.toast("Pon un objetivo válido"); return; }
+      const deadline = $b("gDate").value;
+      if (!deadline || Date.parse(deadline) <= Date.now()) { this.app.toast("La fecha límite tiene que ser futura"); return; }
+      if (type === "ftp" || type === "distance" || type === "weekly" || type === "long") target = Math.round(target);
+      const g = {
+        id: `g${Date.now()}`, type, target, created: new Date().toISOString(), deadline: new Date(deadline + "T23:59:00").toISOString(),
+        climbId: type === "climb" ? $b("gClimb").value : undefined,
+        weeks: type === "weekly" ? Math.max(2, +$b("gWeeks").value || 8) : undefined,
+        start: type === "ftp" ? this.profile.ftp : type === "wkg" ? this.profile.ftp / kg : undefined,
+        startFtp: this.profile.ftp,
+      };
+      (this.profile.goals ||= []).push(g);
+      // el plan se orienta a la meta
+      const pg = GOAL_TYPES[type].plan;
+      let msg = "Meta guardada";
+      if (pg && this.profile.goal !== pg) {
+        this.profile.goal = pg;
+        const plan = this.store.get("plan");
+        if (plan) { this.store.set("plan", replan(plan, this.profile, this.sessions)); msg += ". He ajustado tu plan a ella"; }
+        else msg += ". Crea el plan y irá orientado a ella";
+      }
+      this.store.save("profile");
+      this.app.toast(msg, 3000);
+      this.renderCoach();
+    };
+    this.body.querySelectorAll("[data-gdel]").forEach((b) => b.onclick = () => {
+      if (!confirm("¿Borrar esta meta?")) return;
+      this.profile.goals = (this.profile.goals || []).filter((g) => g.id !== b.dataset.gdel);
+      this.store.save("profile");
+      this.renderCoach();
+    });
+    this.body.querySelectorAll("[data-gride]").forEach((b) => b.onclick = () => {
+      const c = CLIMBS.find((x) => x.id === b.dataset.gride);
+      this.close();
+      this.app.rideRoute(climbRoute(c), null);
+    });
+    this.body.querySelectorAll("[data-gtest]").forEach((b) => b.onclick = () => { this.close(); this.app.startWorkout("rampa", 30, null); });
+  }
 
   // ================= RESUMEN SEMANAL =================
   weekCard() {
@@ -169,6 +290,7 @@ export class Dashboard {
       <div class="dgrid">
         <div class="dcol">
           ${this.weekCard()}
+          ${this.goalsHtml()}
           <h3>Tu entrenador</h3>
           ${tips.map((t) => `<div class="tip"><span class="tip-i" style="background:${t.icon || "var(--line)"}"></span><div>${t.text}${t.action ? `<div class="tip-a">${btn(t)}</div>` : ""}</div></div>`).join("")}
           <h3>Tu perfil</h3>
@@ -207,6 +329,7 @@ export class Dashboard {
     this.body.querySelector("#cKg").onchange = (e) => { const v = +e.target.value; if (v > 30) { this.app.settings.riderKg = v; this.app.saveSettings(); } };
 
     this.body.querySelectorAll("[data-act]").forEach((b) => b.onclick = () => this.coachAction(b.dataset.act, b.dataset));
+    this.bindGoals();
     this.body.querySelectorAll(".cal-item").forEach((c) => c.onclick = () => { this.selected = c.dataset.id; this.renderDetail(); });
     if (plan) {
       if (!this.selected) this.selected = plan.items.find((i) => itemStatus(i) === "today" || itemStatus(i) === "future")?.id;

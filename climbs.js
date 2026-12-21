@@ -3,7 +3,7 @@
  * a partir de las altimetrías publicadas). El trazado en planta es inventado; la subida,
  * su longitud, su desnivel y dónde están las rampas se parecen a la real.
  */
-import { routeFromGrades } from "./designer.js?v=20261221f";
+import { routeFromGrades } from "./designer.js?v=20261221h";
 
 export const CLIMBS = [
   { id: "angliru", name: "Angliru", from: "desde Riosa", region: "Asturias", len: 12.5, gain: 1245, top: 1573,
