@@ -1,12 +1,12 @@
 // Ventana del entrenador: plan, entrenamientos, progreso, medallas y diseñador de rutas.
 
-import { GOALS, generatePlan, replan, itemStatus, swapToRecovery, advice } from "./coach.js?v=20261221a";
-import { WORKOUTS, buildWorkout, workoutTss, stepPower } from "./workouts.js?v=20261221a";
-import { fitnessSeries, formState, weekly, totals, records, BEST_DURATIONS, DURATION_NAMES, dayKey, parseDay, addDays } from "./analytics.js?v=20261221a";
-import { BADGES, levelInfo, JERSEYS, FRAMES, isUnlocked, needText, nearestBadges, xpForLevel } from "./gamification.js?v=20261221a";
-import { PROFILES, TEMPLATES, DEFAULT_SPEC, generateRoute, estimateTime, routeToGpx } from "./designer.js?v=20261221a";
-import { lineChart, barChart, drawWorkout, ZONES, SERIES } from "./charts.js?v=20261221a";
-import { Profile } from "./widgets.js?v=20261221a";
+import { GOALS, generatePlan, replan, itemStatus, swapToRecovery, advice } from "./coach.js?v=20261221b";
+import { WORKOUTS, buildWorkout, workoutTss, stepPower } from "./workouts.js?v=20261221b";
+import { fitnessSeries, formState, weekly, totals, records, BEST_DURATIONS, DURATION_NAMES, dayKey, parseDay, addDays } from "./analytics.js?v=20261221b";
+import { BADGES, levelInfo, JERSEYS, FRAMES, isUnlocked, needText, nearestBadges, xpForLevel } from "./gamification.js?v=20261221b";
+import { PROFILES, TEMPLATES, DEFAULT_SPEC, generateRoute, estimateTime, routeToGpx } from "./designer.js?v=20261221b";
+import { lineChart, barChart, drawWorkout, ZONES, SERIES } from "./charts.js?v=20261221b";
+import { Profile } from "./widgets.js?v=20261221b";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fmtDur = (s) => {

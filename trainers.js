@@ -21,6 +21,29 @@ export function bluetoothAvailable() {
   return !!(navigator.bluetooth && window.isSecureContext);
 }
 
+/** UUID corto (0x180d) → forma larga en texto; algunos navegadores (Bluefy) solo aceptan texto */
+const uuid = (u) => (typeof u === "number" ? `0000${u.toString(16).padStart(4, "0")}-0000-1000-8000-00805f9b34fb` : u);
+
+/**
+ * Abre la lista de dispositivos. Si el navegador rechaza las opciones (y no es que el usuario
+ * haya cancelado), lo intenta con opciones más simples y deja constancia en el registro.
+ */
+async function pickDevice(tries, log) {
+  let last;
+  for (const [i, o] of tries.entries()) {
+    const opts = { ...o, optionalServices: (o.optionalServices || []).map(uuid) };
+    if (opts.filters) opts.filters = opts.filters.map((f) => (f.services ? { ...f, services: f.services.map(uuid) } : f));
+    try {
+      return await navigator.bluetooth.requestDevice(opts);
+    } catch (e) {
+      if (e.name === "NotFoundError" && /cancel/i.test(e.message || "cancel")) throw e;
+      last = e;
+      log(`Búsqueda Bluetooth ${i + 1}/${tries.length} rechazada: ${e.name}: ${e.message}`, "warn");
+    }
+  }
+  throw last;
+}
+
 /** Lee el paquete Indoor Bike Data de FTMS */
 export function parseIndoorBikeData(dv) {
   const flags = dv.getUint16(0, true);
@@ -98,10 +121,9 @@ export class FtmsTrainer extends EventTarget {
 
   async connect({ showAll = false } = {}) {
     if (!bluetoothAvailable()) throw new Error("Este navegador no tiene Web Bluetooth (usa Chrome o Edge en http://localhost)");
-    const opts = showAll
-      ? { acceptAllDevices: true, optionalServices: [FTMS, HRS, CPS] }
-      : { filters: [{ services: [FTMS] }], optionalServices: [HRS, CPS] };
-    this.device = await navigator.bluetooth.requestDevice(opts);
+    this.device = await pickDevice(showAll
+      ? [{ acceptAllDevices: true, optionalServices: [FTMS, HRS, CPS] }]
+      : [{ filters: [{ services: [FTMS] }], optionalServices: [HRS, CPS] }, { acceptAllDevices: true, optionalServices: [FTMS, HRS, CPS] }], this.log);
     this.device.addEventListener("gattserverdisconnected", () => this._onDisconnect());
     await this._setup();
   }
@@ -247,7 +269,6 @@ const BK_BASE = (n) => `f03ee${n.toString(16).padStart(3, "0")}-4910-473c-be46-9
 const BK_ALT = (n) => `f03eee${n.toString(16).padStart(2, "0")}-4910-473c-be46-960948c2f59c`;
 const BK_WRITES = [BK_BASE(2), BK_ALT(2)];
 const BK_CADENCES = [BK_BASE(6), BK_ALT(6)];
-const BK_SERVICES = [...Array.from({ length: 16 }, (_, i) => BK_BASE(i)), ...Array.from({ length: 16 }, (_, i) => BK_ALT(i))];
 const CP_MEAS = 0x2a63;
 
 const hex = (s) => new Uint8Array(s.match(/../g).map((h) => parseInt(h, 16)));
@@ -305,11 +326,11 @@ export class BkoolTrainer extends EventTarget {
 
   async connect({ showAll = false } = {}) {
     if (!bluetoothAvailable()) throw new Error("Este navegador no tiene Web Bluetooth (usa Chrome o Edge en http://localhost)");
-    const optionalServices = [...BK_SERVICES, CPS, 0x1816, HRS, 0x180a, FTMS];
-    const opts = showAll
-      ? { acceptAllDevices: true, optionalServices }
-      : { filters: ["BKOOL", "Bkool", "bkool"].map((namePrefix) => ({ namePrefix })), optionalServices };
-    this.device = await navigator.bluetooth.requestDevice(opts);
+    // Lo justo: el servicio propio de la Bkool (f03eee01, y la otra grafía por si acaso) + potencia
+    const optionalServices = [BK_ALT(1), BK_BASE(1), CPS, 0x1816, HRS, FTMS];
+    const byName = { filters: ["Bkool", "BKOOL", "bkool"].map((namePrefix) => ({ namePrefix })), optionalServices };
+    const all = { acceptAllDevices: true, optionalServices };
+    this.device = await pickDevice(showAll ? [all] : [byName, all, { acceptAllDevices: true }], this.log);
     this.device.addEventListener("gattserverdisconnected", () => this._onDisconnect());
     await this._setup();
   }
@@ -434,7 +455,7 @@ export class BkoolTrainer extends EventTarget {
 export class HeartRateMonitor extends EventTarget {
   constructor(log = console.log) { super(); this.log = log; }
   async connect() {
-    this.device = await navigator.bluetooth.requestDevice({ filters: [{ services: [HRS] }] });
+    this.device = await pickDevice([{ filters: [{ services: [HRS] }] }, { acceptAllDevices: true, optionalServices: [HRS] }], this.log);
     const server = await this.device.gatt.connect();
     const ch = await (await server.getPrimaryService(HRS)).getCharacteristic(HR_MEAS);
     ch.addEventListener("characteristicvaluechanged", (e) =>

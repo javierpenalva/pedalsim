@@ -1,19 +1,19 @@
 // PedalSim: une todas las piezas (ruta, física, rodillo, 3D, interfaz).
 
-import { Route, parseTrackFile, demoRoute } from "./route.js?v=20261221a";
-import { Physics, Gearbox, GEAR_PRESETS } from "./physics.js?v=20261221a";
-import { Simulator, MODES, LEVEL_MIN, LEVEL_MAX } from "./simulator.js?v=20261221a";
-import { FtmsTrainer, BkoolTrainer, HeartRateMonitor, MockTrainer, bluetoothAvailable } from "./trainers.js?v=20261221a";
-import { MiniMap, Recorder } from "./widgets.js?v=20261221a";
-import { RideUI } from "./pages.js?v=20261221a";
-import { store } from "./store.js?v=20261221a";
-import { WorkoutPlayer, buildWorkout, stepPower } from "./workouts.js?v=20261221a";
-import { summarize, improvements } from "./analytics.js?v=20261221a";
-import { award, levelInfo, JERSEYS, FRAMES } from "./gamification.js?v=20261221a";
-import { linkSession, fullWeeks } from "./coach.js?v=20261221a";
-import { generateRoute } from "./designer.js?v=20261221a";
-import { Dashboard } from "./dashboard.js?v=20261221a";
-import { drawWorkout } from "./charts.js?v=20261221a";
+import { Route, parseTrackFile, demoRoute } from "./route.js?v=20261221b";
+import { Physics, Gearbox, GEAR_PRESETS } from "./physics.js?v=20261221b";
+import { Simulator, MODES, LEVEL_MIN, LEVEL_MAX } from "./simulator.js?v=20261221b";
+import { FtmsTrainer, BkoolTrainer, HeartRateMonitor, MockTrainer, bluetoothAvailable } from "./trainers.js?v=20261221b";
+import { MiniMap, Recorder } from "./widgets.js?v=20261221b";
+import { RideUI } from "./pages.js?v=20261221b";
+import { store } from "./store.js?v=20261221b";
+import { WorkoutPlayer, buildWorkout, stepPower } from "./workouts.js?v=20261221b";
+import { summarize, improvements } from "./analytics.js?v=20261221b";
+import { award, levelInfo, JERSEYS, FRAMES } from "./gamification.js?v=20261221b";
+import { linkSession, fullWeeks } from "./coach.js?v=20261221b";
+import { generateRoute } from "./designer.js?v=20261221b";
+import { Dashboard } from "./dashboard.js?v=20261221b";
+import { drawWorkout } from "./charts.js?v=20261221b";
 
 const $ = (id) => document.getElementById(id);
 const fmt1 = (x) => x.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -127,6 +127,11 @@ function updateConnHelp() {
 }
 
 async function connectTrainer() {
+  if (!bluetoothAvailable()) {
+    toast(IS_IOS ? "Abre PedalSim en la app Bluefy para usar Bluetooth" : "Este navegador no tiene Bluetooth", 4000);
+    return;
+  }
+  log("Buscando rodillo…");
   const t = $("connKind").value === "bkool" ? new BkoolTrainer(log) : new FtmsTrainer(log);
   t.addEventListener("data", onTrainerData);
   t.addEventListener("connected", setConnPill);
@@ -139,8 +144,11 @@ async function connectTrainer() {
     setConnPill();
     toast(`Conectado a ${t.name}`);
   } catch (e) {
-    if (e.name === "NotFoundError") log("No se eligió ningún dispositivo", "warn");
-    else log("No se pudo conectar: " + e.message, "error");
+    if (e.name === "NotFoundError" && /cancel/i.test(e.message || "cancel")) log("No se eligió ningún dispositivo", "warn");
+    else {
+      log(`No se pudo conectar: ${e.name}: ${e.message}`, "error");
+      toast(`No se pudo conectar: ${e.message || e.name}`, 4000);
+    }
   }
 }
 
@@ -624,11 +632,16 @@ function bindUi() {
   $("btnHr").onclick = async () => {
     const hr = new HeartRateMonitor(log);
     hr.addEventListener("data", (e) => sim.setInput(e.detail));
-    try { await hr.connect(); } catch (e) { if (e.name !== "NotFoundError") log("Pulsómetro: " + e.message, "error"); }
+    if (!bluetoothAvailable()) { toast(IS_IOS ? "Abre PedalSim en la app Bluefy para usar Bluetooth" : "Este navegador no tiene Bluetooth", 4000); return; }
+    try { await hr.connect(); toast("Pulsómetro conectado"); } catch (e) {
+      if (e.name !== "NotFoundError") { log("Pulsómetro: " + e.message, "error"); toast(`Pulsómetro: ${e.message || e.name}`, 4000); }
+    }
   };
+  log(`Bluetooth en este navegador: ${bluetoothAvailable() ? "sí" : "no"}${navigator.bluetooth ? "" : " (falta navigator.bluetooth)"}${window.isSecureContext ? "" : " (página no segura)"}`);
   if (!bluetoothAvailable()) {
-    $("btNote").textContent = "Este navegador no permite Bluetooth. Usa Chrome o Edge y abre la app con python server.py (http://localhost:8000).";
-    $("btnConnect").disabled = true; $("btnHr").disabled = true;
+    $("btNote").textContent = IS_IOS
+      ? "Safari no permite Bluetooth: abre esta dirección en la app Bluefy."
+      : "Este navegador no permite Bluetooth. Usa Chrome o Edge.";
   }
 
   // rodillo simulado
@@ -875,7 +888,7 @@ async function init() {
   setConnPill();
   updateLevelPill();
   try {
-    const { Scene3D } = await import("./scene3d.js?v=20261221a");
+    const { Scene3D } = await import("./scene3d.js?v=20261221b");
     scene = new Scene3D($("scene"));
     applySettings();
     applyRewards();
