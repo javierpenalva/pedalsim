@@ -1,7 +1,7 @@
 // Diseñador de rutas: genera recorridos inventados a partir de distancia o tiempo,
 // desnivel, tipo de perfil y pendiente. Misma semilla = misma ruta.
 
-import { Route } from "./route.js?v=20261221i";
+import { Route } from "./route.js?v=20261221j";
 
 export const PROFILES = {
   llano: { name: "Llano", desc: "Casi sin cuestas", ascentPerKm: 3 },

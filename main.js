@@ -1,24 +1,24 @@
 // PedalSim: une todas las piezas (ruta, física, rodillo, 3D, interfaz).
 
-import { Route, parseTrackFile, demoRoute } from "./route.js?v=20261221i";
-import { Physics, Gearbox, GEAR_PRESETS } from "./physics.js?v=20261221i";
-import { Simulator, MODES, LEVEL_MIN, LEVEL_MAX } from "./simulator.js?v=20261221i";
-import { FtmsTrainer, BkoolTrainer, HeartRateMonitor, MockTrainer, bluetoothAvailable } from "./trainers.js?v=20261221i";
-import { MiniMap, Recorder } from "./widgets.js?v=20261221i";
-import { RideUI } from "./pages.js?v=20261221i";
-import { store } from "./store.js?v=20261221i";
-import { WorkoutPlayer, buildWorkout, stepPower } from "./workouts.js?v=20261221i";
-import { summarize, improvements } from "./analytics.js?v=20261221i";
-import { award, levelInfo, JERSEYS, FRAMES } from "./gamification.js?v=20261221i";
-import { linkSession, fullWeeks } from "./coach.js?v=20261221i";
-import { generateRoute } from "./designer.js?v=20261221i";
-import { Dashboard } from "./dashboard.js?v=20261221i";
-import { drawWorkout } from "./charts.js?v=20261221i";
-import { saveTrack, loadTrack, deliverTCX, stravaUploadStatus, uploadToStrava } from "./export.js?v=20261221i";
-import { Ghost } from "./ghost.js?v=20261221i";
-import { evaluate as evalGoal, goalTitle } from "./goals.js?v=20261221i";
-import { TerrainAlerts } from "./alerts.js?v=20261221i";
-import { CLIMBS, climbRoute } from "./climbs.js?v=20261221i";
+import { Route, parseTrackFile, demoRoute } from "./route.js?v=20261221j";
+import { Physics, Gearbox, GEAR_PRESETS } from "./physics.js?v=20261221j";
+import { Simulator, MODES, LEVEL_MIN, LEVEL_MAX } from "./simulator.js?v=20261221j";
+import { FtmsTrainer, BkoolTrainer, HeartRateMonitor, MockTrainer, bluetoothAvailable } from "./trainers.js?v=20261221j";
+import { MiniMap, Recorder } from "./widgets.js?v=20261221j";
+import { RideUI } from "./pages.js?v=20261221j";
+import { store } from "./store.js?v=20261221j";
+import { WorkoutPlayer, buildWorkout, stepPower } from "./workouts.js?v=20261221j";
+import { summarize, improvements } from "./analytics.js?v=20261221j";
+import { award, levelInfo, JERSEYS, FRAMES } from "./gamification.js?v=20261221j";
+import { linkSession, fullWeeks } from "./coach.js?v=20261221j";
+import { generateRoute } from "./designer.js?v=20261221j";
+import { Dashboard } from "./dashboard.js?v=20261221j";
+import { drawWorkout } from "./charts.js?v=20261221j";
+import { saveTrack, loadTrack, deliverTCX, stravaUploadStatus, uploadToStrava } from "./export.js?v=20261221j";
+import { Ghost } from "./ghost.js?v=20261221j";
+import { evaluate as evalGoal, goalTitle } from "./goals.js?v=20261221j";
+import { TerrainAlerts } from "./alerts.js?v=20261221j";
+import { CLIMBS, climbRoute } from "./climbs.js?v=20261221j";
 
 const $ = (id) => document.getElementById(id);
 const fmt1 = (x) => x.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -1029,7 +1029,7 @@ async function remoteInit() {
 }
 
 // ---------- arranque ----------
-export const VERSION = "20261221i";
+export const VERSION = "20261221j";
 window.addEventListener("error", (e) => { log(`Error: ${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})`, "error"); toast(`Error: ${e.message}`, 5000); });
 window.addEventListener("unhandledrejection", (e) => { const m = e.reason?.message || String(e.reason); log(`Error: ${m}`, "error"); toast(`Error: ${m}`, 5000); });
 let dash;
@@ -1054,7 +1054,7 @@ async function init() {
   setConnPill();
   updateLevelPill();
   try {
-    const { Scene3D } = await import("./scene3d.js?v=20261221i");
+    const { Scene3D } = await import("./scene3d.js?v=20261221j");
     scene = new Scene3D($("scene"));
     applySettings();
     applyRewards();

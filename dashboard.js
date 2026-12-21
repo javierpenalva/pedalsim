@@ -1,17 +1,17 @@
 // Ventana del entrenador: plan, entrenamientos, progreso, medallas y diseñador de rutas.
 
-import { GOALS, generatePlan, replan, itemStatus, swapToRecovery, advice } from "./coach.js?v=20261221i";
-import { WORKOUTS, buildWorkout, workoutTss, stepPower } from "./workouts.js?v=20261221i";
-import { weekSummary, fitnessSeries, formState, weekly, totals, records, BEST_DURATIONS, DURATION_NAMES, dayKey, parseDay, addDays } from "./analytics.js?v=20261221i";
-import { BADGES, levelInfo, JERSEYS, FRAMES, isUnlocked, needText, nearestBadges, xpForLevel } from "./gamification.js?v=20261221i";
-import { PROFILES, TEMPLATES, DEFAULT_SPEC, generateRoute, estimateTime, routeToGpx } from "./designer.js?v=20261221i";
-import { lineChart, barChart, drawWorkout, ZONES, SERIES } from "./charts.js?v=20261221i";
-import { Profile } from "./widgets.js?v=20261221i";
-import { trackIds } from "./export.js?v=20261221i";
-import { libraryItems, routeStats, profileSvg, LEVELS } from "./library.js?v=20261221i";
-import { CLIMBS, climbKms, climbMax, climbRoute } from "./climbs.js?v=20261221i";
-import { GOAL_TYPES, goalTitle, evaluate, goalAdvice, hm } from "./goals.js?v=20261221i";
-import { gcol, hms } from "./pages.js?v=20261221i";
+import { GOALS, generatePlan, replan, itemStatus, swapToRecovery, advice } from "./coach.js?v=20261221j";
+import { WORKOUTS, buildWorkout, workoutTss, stepPower } from "./workouts.js?v=20261221j";
+import { weekSummary, fitnessSeries, formState, weekly, totals, records, BEST_DURATIONS, DURATION_NAMES, dayKey, parseDay, addDays } from "./analytics.js?v=20261221j";
+import { BADGES, levelInfo, JERSEYS, FRAMES, isUnlocked, needText, nearestBadges, xpForLevel } from "./gamification.js?v=20261221j";
+import { PROFILES, TEMPLATES, DEFAULT_SPEC, generateRoute, estimateTime, routeToGpx } from "./designer.js?v=20261221j";
+import { lineChart, barChart, drawWorkout, ZONES, SERIES } from "./charts.js?v=20261221j";
+import { Profile } from "./widgets.js?v=20261221j";
+import { trackIds } from "./export.js?v=20261221j";
+import { libraryItems, routeStats, profileSvg, LEVELS } from "./library.js?v=20261221j";
+import { CLIMBS, climbKms, climbMax, climbRoute } from "./climbs.js?v=20261221j";
+import { GOAL_TYPES, goalTitle, evaluate, goalAdvice, hm } from "./goals.js?v=20261221j";
+import { gcol, hms } from "./pages.js?v=20261221j";
 
 const n1 = (x) => Number(x).toLocaleString("es-ES", { maximumFractionDigits: 1 });
 const hmsIn = (s) => { s = Math.round(s); return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };

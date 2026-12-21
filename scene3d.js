@@ -70,27 +70,108 @@ function textSprite(text, { bg = "#ffffff", fg = "#1b5e20", w = 256, h = 128, fo
 }
 
 function mountainsTexture() {
+  const W = 2048, H = 512;
   const c = document.createElement("canvas");
-  c.width = 2048; c.height = 256;
+  c.width = W; c.height = H;
   const g = c.getContext("2d");
-  const layer = (color, base, amp, freq, seed) => {
-    g.fillStyle = color;
-    g.beginPath(); g.moveTo(0, 256);
-    for (let x = 0; x <= 2048; x += 4) {
-      const y = base - amp * (0.6 * Math.abs(fbm(x / freq + seed, seed, 5)) + 0.4 * (fbm(x / (freq * 3) + seed, 1, 3) + 0.5));
-      g.lineTo(x, y);
+  const ridge = (base, amp, freq, seed) => {
+    const ys = [];
+    for (let x = 0; x <= W; x += 4) {
+      const t = x / W;
+      // se repite sin costura: ruido sobre un círculo
+      const a = t * Math.PI * 2, R = W / (freq * Math.PI * 2);
+      const nx = Math.cos(a) * R + seed, ny = Math.sin(a) * R - seed;
+      const v = 0.65 * Math.abs(fbm(nx, ny, 5)) + 0.35 * (fbm(nx / 3, ny / 3, 3) + 0.5);
+      ys.push(base - amp * v);
     }
-    g.lineTo(2048, 256); g.closePath(); g.fill();
+    return ys;
   };
-  layer("#a9bccb", 200, 160, 180, 3);
-  layer("#8fa79a", 230, 110, 120, 9);
+  const layer = (ys, top, bottom, snow) => {
+    const minY = Math.min(...ys);
+    const grad = g.createLinearGradient(0, minY, 0, H);
+    grad.addColorStop(0, top); grad.addColorStop(1, bottom);
+    g.fillStyle = grad;
+    g.beginPath(); g.moveTo(0, H);
+    ys.forEach((y, k) => g.lineTo(k * 4, y));
+    g.lineTo(W, H); g.closePath(); g.fill();
+    if (!snow) return;
+    // nieve en las cumbres más altas
+    g.save(); g.clip();
+    g.fillStyle = "rgba(246,248,252,0.92)";
+    g.beginPath(); g.moveTo(0, H);
+    ys.forEach((y, k) => g.lineTo(k * 4, y));
+    for (let k = ys.length - 1; k >= 0; k--) g.lineTo(k * 4, Math.max(ys[k], snow + 10 * fbm(k * 0.05, 3, 2)));
+    g.closePath(); g.fill();
+    g.restore();
+  };
+  layer(ridge(400, 330, 5, 3), "#9db3c8", "#c3d3e0", 175);
+  layer(ridge(440, 210, 8, 11), "#7f9a8f", "#a9bdbf", 0);
+  layer(ridge(480, 120, 14, 23), "#5d7a52", "#7f9878", 0);
+  // bruma en la base para fundirse con la niebla
+  const haze = g.createLinearGradient(0, H * 0.62, 0, H);
+  haze.addColorStop(0, "rgba(201,220,234,0)"); haze.addColorStop(1, "rgba(201,220,234,0.95)");
+  g.fillStyle = haze; g.fillRect(0, H * 0.62, W, H * 0.38);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 
+function cloudsTexture() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 1024;
+  const g = c.getContext("2d");
+  const rnd = seeded(77);
+  for (let k = 0; k < 70; k++) {
+    const x = rnd() * 1024, y = rnd() * 1024, r = 40 + rnd() * 110;
+    for (let j = 0; j < 7; j++) {
+      const px = x + (rnd() - 0.5) * r * 1.6, py = y + (rnd() - 0.5) * r * 0.6, pr = r * (0.4 + rnd() * 0.5);
+      for (const ox of [-1024, 0, 1024]) for (const oy of [-1024, 0, 1024]) {
+        const gr = g.createRadialGradient(px + ox, py + oy, 0, px + ox, py + oy, pr);
+        gr.addColorStop(0, "rgba(255,255,255,0.55)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+        g.fillStyle = gr; g.fillRect(px + ox - pr, py + oy - pr, pr * 2, pr * 2);
+      }
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 // ---------- utilidades geométricas ----------
+// pino de tres pisos
+function pineGeometry() {
+  const parts = [
+    new THREE.ConeGeometry(1.7, 2.8, 8).translate(0, 3.0, 0),
+    new THREE.ConeGeometry(1.35, 2.4, 8).translate(0, 4.4, 0),
+    new THREE.ConeGeometry(0.95, 2.0, 8).translate(0, 5.7, 0),
+  ];
+  const pos = [], idx = [];
+  let off = 0;
+  for (const p of parts) {
+    const g = p.index ? p : p;
+    pos.push(...g.attributes.position.array);
+    idx.push(...g.index.array.map((i) => i + off));
+    off += g.attributes.position.count;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+// deforma un poco una geometría para que no parezca de laboratorio
+function jitter(geo, amt, seed) {
+  const r = seeded(seed), p = geo.attributes.position, seen = new Map();
+  for (let i = 0; i < p.count; i++) {
+    const k = `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
+    if (!seen.has(k)) seen.set(k, [(r() - 0.5) * amt, (r() - 0.5) * amt, (r() - 0.5) * amt]);
+    const d = seen.get(k);
+    p.setXYZ(i, p.getX(i) + d[0], p.getY(i) + d[1], p.getZ(i) + d[2]);
+  }
+  geo.computeVertexNormals();
+}
 const _up = new THREE.Vector3(0, 1, 0);
 function placeTube(mesh, a, b) {
   const dir = new THREE.Vector3().subVectors(b, a);
@@ -244,7 +325,7 @@ export class Scene3D {
     this.scene = new THREE.Scene();
     const horizon = new THREE.Color("#c9dcea");
     this.scene.background = horizon;
-    this.scene.fog = new THREE.Fog(horizon, 300, 2100);
+    this.scene.fog = new THREE.Fog(horizon, 180, 1750);
 
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.1, 6000);
     this.cameraMode = 0;
@@ -254,12 +335,14 @@ export class Scene3D {
     this.scene.add(new THREE.HemisphereLight("#dfefff", "#5d6b3a", 1.1));
     this.sun = new THREE.DirectionalLight("#fff4e0", 2.2);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
+    const mobile = matchMedia("(pointer: coarse)").matches;
+    this.sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
     const sc = this.sun.shadow.camera;
-    sc.left = -12; sc.right = 12; sc.top = 12; sc.bottom = -12; sc.near = 1; sc.far = 120;
+    // cubre al ciclista y los árboles cercanos a la carretera
+    sc.left = -35; sc.right = 35; sc.top = 35; sc.bottom = -35; sc.near = 1; sc.far = 220;
     this.sun.shadow.bias = -0.0005;
     this.scene.add(this.sun, this.sun.target);
-    this.sunOffset = new THREE.Vector3(40, 70, 25);
+    this.sunOffset = new THREE.Vector3(60, 95, 35);
 
     this._buildSky();
     this.rider = new Rider();
@@ -275,13 +358,19 @@ export class Scene3D {
 
     this.treeGeo = {
       trunk: new THREE.CylinderGeometry(0.18, 0.25, 2.2, 6).translate(0, 1.1, 0),
-      cone: new THREE.ConeGeometry(1.6, 5, 7).translate(0, 4.5, 0),
-      round: new THREE.IcosahedronGeometry(2.2, 0).translate(0, 3.6, 0),
+      cone: pineGeometry(),
+      round: new THREE.IcosahedronGeometry(2.2, 1).translate(0, 3.6, 0),
+      bush: new THREE.IcosahedronGeometry(0.9, 0).scale(1, 0.7, 1).translate(0, 0.45, 0),
+      rock: new THREE.DodecahedronGeometry(0.8, 0).scale(1, 0.6, 1.2).translate(0, 0.2, 0),
     };
+    jitter(this.treeGeo.round, 0.35, 5);
+    jitter(this.treeGeo.bush, 0.2, 9);
     this.treeMat = {
       trunk: new THREE.MeshLambertMaterial({ color: "#5b4027" }),
-      pine: new THREE.MeshLambertMaterial({ color: "#2f5d34", flatShading: true }),
-      leaf: new THREE.MeshLambertMaterial({ color: "#5f8a3a", flatShading: true }),
+      pine: new THREE.MeshLambertMaterial({ color: "#ffffff", flatShading: true }),
+      leaf: new THREE.MeshLambertMaterial({ color: "#ffffff", flatShading: true }),
+      bush: new THREE.MeshLambertMaterial({ color: "#ffffff", flatShading: true }),
+      rock: new THREE.MeshLambertMaterial({ color: "#8d8a82", flatShading: true }),
     };
     this.terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
@@ -299,9 +388,12 @@ export class Scene3D {
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: { top: { value: new THREE.Color("#4f8fd6") }, bottom: { value: new THREE.Color("#c9dcea") } },
+      uniforms: {
+        top: { value: new THREE.Color("#3f80cf") }, bottom: { value: new THREE.Color("#c9dcea") },
+        sunDir: { value: new THREE.Vector3(60, 95, 35).normalize() },
+      },
       vertexShader: "varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} ",
-      fragmentShader: "uniform vec3 top; uniform vec3 bottom; varying vec3 vP; void main(){ float h = clamp(vP.y*2.2,0.0,1.0); gl_FragColor = vec4(mix(bottom, top, pow(h,0.7)),1.0);} ",
+      fragmentShader: "uniform vec3 top; uniform vec3 bottom; uniform vec3 sunDir; varying vec3 vP; void main(){ float h = clamp(vP.y*2.2,0.0,1.0); vec3 c = mix(bottom, top, pow(h,0.7)); float s = max(dot(vP, sunDir), 0.0); c += vec3(1.0,0.93,0.78) * (pow(s, 900.0) * 1.6 + pow(s, 12.0) * 0.18); gl_FragColor = vec4(c,1.0);} ",
     });
     this.sky = new THREE.Mesh(geo, mat);
     this.sky.renderOrder = -2;
@@ -316,6 +408,21 @@ export class Scene3D {
     ring.renderOrder = -1;
     this.mountains = ring;
     this.scene.add(ring);
+
+    // nubes: un techo con textura que se desvanece hacia el horizonte
+    const ct = cloudsTexture();
+    ct.repeat.set(3, 3);
+    this.clouds = new THREE.Mesh(
+      new THREE.PlaneGeometry(9000, 9000).rotateX(Math.PI / 2),
+      new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
+        uniforms: { map: { value: ct }, off: { value: new THREE.Vector2() } },
+        vertexShader: "varying vec2 vUv; varying vec2 vXZ; void main(){ vUv = uv; vXZ = position.xz; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} ",
+        fragmentShader: "uniform sampler2D map; uniform vec2 off; varying vec2 vUv; varying vec2 vXZ; void main(){ vec4 t = texture2D(map, vUv*3.0 + off); float f = 1.0 - smoothstep(1500.0, 4300.0, length(vXZ)); gl_FragColor = vec4(1.0,1.0,1.0, t.a * f * 0.9);} ",
+      }),
+    );
+    this.clouds.renderOrder = -1;
+    this.scene.add(this.clouds);
   }
 
   resize() {
@@ -323,6 +430,9 @@ export class Scene3D {
     const h = this.container.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
+    // vista casi cuadrada (móvil en vertical): bajamos el encuadre para que se vea más cielo y montaña
+    if (w / h < 1.1) this.camera.setViewOffset(w, h, 0, -h * 0.14, w, h);
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }
 
@@ -410,24 +520,68 @@ export class Scene3D {
 
   _buildRoadside() {
     const r = this.route;
-    // postes reflectantes cada 25 m alternando lados
-    const count = Math.floor(r.total / 25);
-    const postGeo = new THREE.BoxGeometry(0.12, 1.0, 0.12).translate(0, 0.5, 0);
-    const posts = new THREE.InstancedMesh(postGeo, new THREE.MeshLambertMaterial({ color: "#f4f4f4" }), count);
-    const bandGeo = new THREE.BoxGeometry(0.13, 0.12, 0.13).translate(0, 0.82, 0);
-    const bands = new THREE.InstancedMesh(bandGeo, new THREE.MeshBasicMaterial({ color: "#ff8f00" }), count);
+    // quitamiedos: en tramos de montaña (pendiente o curvas) por el lado que cae al valle
+    const STEP = 4, ns = Math.floor(r.total / STEP);
+    const side = new Int8Array(ns + 1);
+    for (let k = 0; k <= ns; k += 5) {
+      const d = k * STEP;
+      const g = Math.abs(r.eleAt(Math.min(r.total, d + 100)) - r.eleAt(Math.max(0, d - 100))) / 200;
+      let dh = r.headingAt(Math.min(r.total, d + 30), 5) - r.headingAt(Math.max(0, d - 30), 5);
+      dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      if (g < 0.035 && Math.abs(dh) < 0.45) continue;
+      const h = r.headingAt(d, 5), p = this._p(d);
+      const cand = this._nearIdx(p.x, p.z);
+      const hl = this._heightAt(p.x - Math.cos(h) * 140, p.z - Math.sin(h) * 140, cand).h;
+      const hr = this._heightAt(p.x + Math.cos(h) * 140, p.z + Math.sin(h) * 140, cand).h;
+      const sd = hl < hr ? -1 : 1;
+      for (let j = Math.max(0, k - 3); j <= Math.min(ns, k + 3); j++) side[j] = sd;
+    }
+    const rail = [], railIdx = [], postsRail = [];
     const m = new THREE.Matrix4();
-    for (let k = 0; k < count; k++) {
-      const d = k * 25 + 10;
+    for (let k = 0; k <= ns; k++) {
+      if (!side[k]) continue;
+      const d = k * STEP, h = r.headingAt(d, 4), p = this._p(d);
+      const ox = Math.cos(h) * 6.0 * side[k], oz = Math.sin(h) * 6.0 * side[k];
+      const v = rail.length / 3;
+      rail.push(p.x + ox, p.y + 0.42, p.z + oz, p.x + ox, p.y + 0.78, p.z + oz);
+      if (k > 0 && side[k - 1] === side[k]) railIdx.push(v - 2, v - 1, v, v - 1, v + 1, v);
+      postsRail.push([p.x + ox, p.y, p.z + oz]);
+    }
+    if (rail.length) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(rail, 3));
+      geo.setIndex(railIdx);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: "#c3c9cf", side: THREE.DoubleSide, emissive: "#30363c" }));
+      mesh.castShadow = true;
+      const pg = new THREE.BoxGeometry(0.1, 0.8, 0.1).translate(0, 0.4, 0);
+      const pm = new THREE.InstancedMesh(pg, new THREE.MeshLambertMaterial({ color: "#8f969c" }), postsRail.length);
+      postsRail.forEach((q, i) => { m.makeTranslation(q[0], q[1], q[2]); pm.setMatrixAt(i, m); });
+      this.routeGroup.add(mesh, pm);
+    }
+
+    // postes reflectantes cada 25 m alternando lados (donde no hay quitamiedos)
+    const spots = [];
+    for (let k = 0; k * 25 + 10 < r.total; k++) {
+      const d = k * 25 + 10, sd = k % 2 ? 1 : -1;
+      if (side[Math.round(d / STEP)] === sd) continue;
+      spots.push([d, sd]);
+    }
+    const count = spots.length;
+    const postGeo = new THREE.BoxGeometry(0.12, 1.0, 0.12).translate(0, 0.5, 0);
+    const posts = new THREE.InstancedMesh(postGeo, new THREE.MeshLambertMaterial({ color: "#f4f4f4" }), Math.max(1, count));
+    const bandGeo = new THREE.BoxGeometry(0.13, 0.12, 0.13).translate(0, 0.82, 0);
+    const bands = new THREE.InstancedMesh(bandGeo, new THREE.MeshBasicMaterial({ color: "#ff8f00" }), Math.max(1, count));
+    posts.count = bands.count = count;
+    spots.forEach(([d, sd], k) => {
       const h = r.headingAt(d, 5);
-      const side = k % 2 ? 1 : -1;
       const p = this._p(d);
-      p.x += Math.cos(h) * 6.2 * side;
-      p.z += Math.sin(h) * 6.2 * side;
+      p.x += Math.cos(h) * 6.2 * sd;
+      p.z += Math.sin(h) * 6.2 * sd;
       m.makeTranslation(p.x, p.y, p.z);
       posts.setMatrixAt(k, m);
       bands.setMatrixAt(k, m);
-    }
+    });
     this.routeGroup.add(posts, bands);
 
     // hitos kilométricos
@@ -483,12 +637,36 @@ export class Scene3D {
       if (d2 < best) { best = d2; bi = i; }
     }
     const d = Math.sqrt(best);
-    const base = r.ele[bi] - this.eleBase;
+    // altura base: media ponderada de los tramos cercanos (evita paredes en las curvas de herradura)
+    let base = r.ele[bi] - this.eleBase;
+    if (d > 6) {
+      const lim = (d + 120) * (d + 120);
+      let sw = 0, sh = 0;
+      for (const i of cand) {
+        const dx = r.x[i] - x, dz = -r.y[i] - z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > lim) continue;
+        const w = Math.exp(-(Math.sqrt(d2) - d) / 35);
+        sw += w; sh += w * r.ele[i];
+      }
+      const blend = smoothstep(6, 40, d);
+      base = base * (1 - blend) + (sh / sw - this.eleBase) * blend;
+    }
     const f = smoothstep(9, 260, d);
     const big = fbm(x / 650, z / 650, 4);
     const small = fbm(x / 90 + 17, z / 90 - 5, 3);
     const h = base - 0.5 + f * (this.hillAmp * (big * 0.9 + 0.3) + small * 6) + (1 - f) * small * 0.3;
     return { h, d };
+  }
+
+  _nearIdx(x, z) {
+    const out = [], R = 3;
+    const cx = Math.floor(x / this.cell), cz = Math.floor(z / this.cell);
+    for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) {
+      const l = this.index.get(`${cx + i},${cz + j}`);
+      if (l) for (const k of l) out.push(k);
+    }
+    return out.length ? out : this.coarse;
   }
 
   _candidates(tx, tz) {
@@ -551,23 +729,52 @@ export class Scene3D {
       if (d < 13 || h + this.eleBase > 2000) continue;
       trees.push({ x, y: h, z, sc: 0.7 + rnd() * 0.7, pine: forest > 0.15 || h + this.eleBase > 900 ? rnd() < 0.8 : rnd() < 0.3, rot: rnd() * 6.28 });
     }
+    // vegetación pegada a la carretera: matorrales, árboles sueltos y piedras
+    const r = this.route, x0 = tx * s, z0 = tz * s;
+    const bushes = [], rocks = [];
+    const every = Math.max(1, Math.round(12 / r.step));
+    for (let i = 0; i < r.n; i += every) {
+      const x = r.x[i], z = -r.y[i];
+      if (x < x0 || x >= x0 + s || z < z0 || z >= z0 + s) continue;
+      const a = Math.max(0, i - 2), b = Math.min(r.n - 1, i + 2);
+      let dx = r.x[b] - r.x[a], dz = -(r.y[b] - r.y[a]);
+      const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+      for (const side of [-1, 1]) {
+        if (rnd() < 0.35) continue;
+        const off = 8.5 + rnd() * rnd() * 40;
+        const px = x - dz * off * side + dx * (rnd() - 0.5) * 10, pz = z + dx * off * side + dz * (rnd() - 0.5) * 10;
+        const { h, d } = this._heightAt(px, pz, cand);
+        if (d < 8 || h + this.eleBase > 2300) continue;
+        const k = rnd();
+        if (h + this.eleBase > 1700 || k < 0.18) rocks.push({ x: px, y: h, z: pz, sc: 0.5 + rnd() * 1.1, rot: rnd() * 6.28 });
+        else if (k < 0.8) bushes.push({ x: px, y: h, z: pz, sc: 0.6 + rnd() * 0.9, rot: rnd() * 6.28, c: rnd() });
+        else if (d > 11) trees.push({ x: px, y: h, z: pz, sc: 0.6 + rnd() * 0.6, pine: h + this.eleBase > 900 ? rnd() < 0.8 : rnd() < 0.3, rot: rnd() * 6.28 });
+      }
+    }
+
     const group = new THREE.Group();
     group.add(mesh);
-    if (trees.length) {
-      const trunks = new THREE.InstancedMesh(this.treeGeo.trunk, this.treeMat.trunk, trees.length);
-      const pines = trees.filter((t) => t.pine), leafy = trees.filter((t) => !t.pine);
-      const pm = new THREE.InstancedMesh(this.treeGeo.cone, this.treeMat.pine, Math.max(1, pines.length));
-      const lm = new THREE.InstancedMesh(this.treeGeo.round, this.treeMat.leaf, Math.max(1, leafy.length));
-      pm.count = pines.length; lm.count = leafy.length;
-      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3();
-      trees.forEach((t, i) => {
-        q.setFromAxisAngle(_up, t.rot); sv.setScalar(t.sc); pv.set(t.x, t.y - 0.2, t.z);
-        m.compose(pv, q, sv); trunks.setMatrixAt(i, m);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), cc = new THREE.Color();
+    const place = (list, geo, mat, color, shadow) => {
+      if (!list.length) return;
+      const im = new THREE.InstancedMesh(geo, mat, list.length);
+      list.forEach((t, i) => {
+        q.setFromAxisAngle(_up, t.rot); sv.set(t.sc, t.sc * (t.sy || 1), t.sc); pv.set(t.x, t.y - 0.2, t.z);
+        m.compose(pv, q, sv); im.setMatrixAt(i, m);
+        if (color) { color(cc, t); im.setColorAt(i, cc); }
       });
-      pines.forEach((t, i) => { q.setFromAxisAngle(_up, t.rot); sv.setScalar(t.sc); pv.set(t.x, t.y - 0.2, t.z); m.compose(pv, q, sv); pm.setMatrixAt(i, m); });
-      leafy.forEach((t, i) => { q.setFromAxisAngle(_up, t.rot); sv.set(t.sc, t.sc * 0.9, t.sc); pv.set(t.x, t.y - 0.2, t.z); m.compose(pv, q, sv); lm.setMatrixAt(i, m); });
-      group.add(trunks, pm, lm);
+      im.castShadow = shadow;
+      group.add(im);
+    };
+    if (trees.length) {
+      const pines = trees.filter((t) => t.pine), leafy = trees.filter((t) => !t.pine);
+      leafy.forEach((t) => { t.sy = 0.9; });
+      place(trees, this.treeGeo.trunk, this.treeMat.trunk, null, true);
+      place(pines, this.treeGeo.cone, this.treeMat.pine, (c, t) => c.setHSL(0.36 + (t.rot % 1) * 0.04, 0.38, 0.2 + (t.sc - 0.7) * 0.08), true);
+      place(leafy, this.treeGeo.round, this.treeMat.leaf, (c, t) => c.setHSL(0.2 + (t.rot % 1) * 0.07, 0.42, 0.3 + (t.sc - 0.7) * 0.1), true);
     }
+    place(bushes, this.treeGeo.bush, this.treeMat.bush, (c, t) => c.setHSL(0.2 + t.c * 0.08, 0.35 + t.c * 0.1, 0.24 + t.c * 0.08), true);
+    place(rocks, this.treeGeo.rock, this.treeMat.rock, null, true);
     return group;
   }
 
@@ -702,6 +909,11 @@ export class Scene3D {
     // cielo, montañas y sol siguen a la cámara
     this.sky.position.copy(this.camera.position);
     this.mountains.position.set(this.camera.position.x, pos.y + 150, this.camera.position.z);
+    this.clouds.position.set(this.camera.position.x, this.camera.position.y + 700, this.camera.position.z);
+    // las nubes avanzan despacio y se quedan quietas respecto al suelo
+    const co = this.clouds.material.uniforms.off.value;
+    this._cloudT = (this._cloudT || 0) + dt * 0.0015;
+    co.set(this.camera.position.x / 3000 + this._cloudT, this.camera.position.z / 3000);
     this.sun.position.copy(pos).add(this.sunOffset);
     this.sun.target.position.copy(pos);
 

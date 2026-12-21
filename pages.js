@@ -194,6 +194,8 @@ export class RideUI {
     const gp = $("rGrade");
     gp.textContent = `Pendiente ${f1(g * 100)} %`;
     gp.style.background = gcol(g);
+    const gp2 = $("rGrade2");
+    if (gp2) { gp2.textContent = `${f1(g * 100)} %`; gp2.style.background = gcol(g); }
     $("rHr").textContent = inp.hr ? f0(inp.hr) : "--";
     if (!r) return;
     $("rLeft").textContent = km(r.total - d);

@@ -227,3 +227,44 @@ body.riding .ctrl .pp { width: 58px; height: 58px; border-radius: 50%; padding: 
 .ghost-line button { margin-left: auto; }
 #ride .r-chips .warm-chip { font: inherit; font-size: 13px; cursor: pointer; border-color: rgba(217, 194, 46, 0.45); }
 #ride .r-chips .warm-chip b { color: var(--warn); }
+
+/* ================= Diseño 2: paisaje arriba, datos abajo =================
+   En el móvil en vertical el 3D ocupa la parte de arriba y los datos van en un panel
+   opaco debajo: ni los números tapan la carretera ni la carretera los números. */
+.r-scene-tags { display: none; }
+.r-panel { display: contents; }
+@media (max-width: 999px) and (min-height: 501px) {
+  :root { --sceneH: 46vh; --topH: calc(52px + env(safe-area-inset-top)); }
+  #scene { bottom: auto; height: var(--sceneH); }
+  #ride::before { height: calc(var(--topH) + 30px); background: linear-gradient(rgba(6, 8, 10, 0.75), rgba(6, 8, 10, 0)); }
+  .pg-ride { justify-content: flex-start; overflow-y: auto; }
+  .r-scene-tags {
+    display: flex; flex: none; height: calc(var(--sceneH) - var(--topH)); align-items: flex-end; justify-content: flex-end;
+    padding: 0 14px 26px; pointer-events: none;
+  }
+  .r-scene-tags .gpill { font-size: 15px; padding: 5px 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
+  .r-panel {
+    display: flex; flex-direction: column; flex: 1; background: #0a0c0f; border-radius: 22px 22px 0 0; margin-top: -14px;
+    padding-top: 16px; position: relative; box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.35);
+  }
+  #ride #rGrade { display: none; }
+  .r-chips { margin-top: 12px; }
+  #ride .r-chips .chip { background: var(--surface); border-color: var(--line); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .r-card { margin-top: 14px; background: var(--surface); border-color: var(--line); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  #ride .r-pw .num { font-size: 58px; }
+  #ride .r-big .num { font-size: 36px; }
+}
+/* iPhone tumbado: paisaje a la izquierda, datos a la derecha */
+@media (max-height: 500px) and (max-width: 999px) {
+  #scene { right: auto; width: 56vw; }
+  #ride::before { right: 44vw; height: 70px; }
+  .pg-ride { flex-direction: row; justify-content: flex-start; }
+  .r-scene-tags { display: flex; flex: 0 0 56vw; align-items: flex-end; padding: 0 10px 10px; pointer-events: none; }
+  .r-scene-tags .gpill { font-size: 14px; }
+  #ride #rGrade { display: none; }
+  .r-panel { display: flex; flex-direction: column; flex: 1; min-width: 0; background: #0a0c0f; overflow-y: auto; padding-top: 6px; }
+  .r-top { display: block; padding: 0 14px; }
+  .r-big { grid-template-columns: 1.3fr 1fr 1fr; gap: 6px; }
+  .r-card { align-self: stretch; width: auto; margin: 10px 10px 8px; background: var(--surface); }
+  #ride .r-chips .chip { background: var(--surface); }
+}
