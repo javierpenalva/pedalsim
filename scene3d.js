@@ -139,6 +139,49 @@ function cloudsTexture() {
   return t;
 }
 
+// colores del terreno (se crean una vez, no por vértice)
+const TC = { dry: new THREE.Color("#7d7a6a"), rock: new THREE.Color("#827565"), snow: new THREE.Color("#f2f4f6"), dirt: new THREE.Color("#8a7a5c") };
+
+/**
+ * Añade a una baldosa un «faldón» vertical de 30 m por los cuatro bordes: así, cuando una baldosa
+ * con detalle linda con otra más simple, no se ven rendijas entre las dos.
+ */
+function withSkirt(geo, res) {
+  const pos = geo.attributes.position.array, nrm = geo.attributes.normal.array, col = geo.attributes.color.array;
+  const n = res + 1, edges = [[], [], [], []];
+  for (let k = 0; k < n; k++) {
+    edges[0].push(k); edges[1].push(res * n + k); edges[2].push(k * n); edges[3].push(k * n + res);
+  }
+  const extra = edges.length * n * 2;
+  const base = pos.length / 3;
+  const P = new Float32Array(pos.length + extra * 3), N = new Float32Array(P.length), C = new Float32Array(P.length);
+  P.set(pos); N.set(nrm); C.set(col);
+  const idx = Array.from(geo.index.array);
+  let v = base;
+  for (const e of edges) {
+    const start = v;
+    for (const i of e) {
+      for (const drop of [0, 30]) {
+        P[v * 3] = pos[i * 3]; P[v * 3 + 1] = pos[i * 3 + 1] - drop; P[v * 3 + 2] = pos[i * 3 + 2];
+        N.set(nrm.subarray(i * 3, i * 3 + 3), v * 3); C.set(col.subarray(i * 3, i * 3 + 3), v * 3);
+        v++;
+      }
+    }
+    for (let k = 0; k < n - 1; k++) {
+      const a = start + k * 2;
+      idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(P, 3));
+  g.setAttribute("normal", new THREE.BufferAttribute(N, 3));
+  g.setAttribute("color", new THREE.BufferAttribute(C, 3));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  geo.dispose();
+  return g;
+}
+
 // ---------- utilidades geométricas ----------
 // pino de tres pisos
 function pineGeometry() {
@@ -353,12 +396,14 @@ export class Scene3D {
     this.tiles = new Map();
     this.tileQueue = [];
     this.tileSize = 800;
-    this.tileRes = 80;
+    this.tileRes = 64;
     this.tileRadius = 2;
 
     this.treeGeo = {
       trunk: new THREE.CylinderGeometry(0.18, 0.25, 2.2, 6).translate(0, 1.1, 0),
       cone: pineGeometry(),
+      coneLo: new THREE.ConeGeometry(1.6, 5.2, 6).translate(0, 3.9, 0),
+      roundLo: new THREE.IcosahedronGeometry(2.2, 0).translate(0, 3.6, 0),
       round: new THREE.IcosahedronGeometry(2.2, 1).translate(0, 3.6, 0),
       bush: new THREE.IcosahedronGeometry(0.9, 0).scale(1, 0.7, 1).translate(0, 0.45, 0),
       rock: new THREE.DodecahedronGeometry(0.8, 0).scale(1, 0.6, 1.2).translate(0, 0.2, 0),
@@ -372,7 +417,8 @@ export class Scene3D {
       bush: new THREE.MeshLambertMaterial({ color: "#ffffff", flatShading: true }),
       rock: new THREE.MeshLambertMaterial({ color: "#8d8a82", flatShading: true }),
     };
-    this.terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    this.farRes = 32;
 
     this._camPos = new THREE.Vector3();
     this._camLook = new THREE.Vector3();
@@ -455,7 +501,12 @@ export class Scene3D {
     for (const t of this.tiles.values()) this._disposeTile(t);
     this.tiles.clear();
     this.tileQueue = [];
-    this.routeGroup.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    this._center = null;
+    // liberar geometrías, materiales y texturas de la ruta anterior (si no, la memoria de vídeo crece en cada cambio de ruta)
+    this.routeGroup.traverse((o) => {
+      o.geometry?.dispose();
+      for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.dispose(); }
+    });
     this.scene.remove(this.routeGroup);
     this.routeGroup = new THREE.Group();
     this.scene.add(this.routeGroup);
@@ -683,8 +734,9 @@ export class Scene3D {
     return out.length ? out : this.coarse;
   }
 
-  _buildTile(tx, tz) {
-    const s = this.tileSize, res = this.tileRes;
+  /** Baldosa de terreno. `res` = divisiones por lado; las lejanas van con menos detalle y sin matorrales */
+  _buildTile(tx, tz, res = this.tileRes) {
+    const s = this.tileSize, far = res < this.tileRes;
     const cand = this._candidates(tx, tz);
     const geo = new THREE.PlaneGeometry(s, s, res, res);
     geo.rotateX(-Math.PI / 2);
@@ -708,20 +760,20 @@ export class Scene3D {
       const n = fbm(x / 140, z / 140, 3);
       // hierba → tierra seca → roca → nieve
       c.setHSL(0.24 + n * 0.04, 0.42 + n * 0.1, 0.3 + n * 0.06);
-      if (absEle > 1400) c.lerp(new THREE.Color("#7d7a6a"), smoothstep(1400, 1900, absEle));
-      if (slope > 0.25) c.lerp(new THREE.Color("#827565"), smoothstep(0.25, 0.5, slope));
-      if (absEle > 2200) c.lerp(new THREE.Color("#f2f4f6"), smoothstep(2200, 2500, absEle) * (1 - slope));
-      if (dists[i] < 14) c.lerp(new THREE.Color("#8a7a5c"), 1 - dists[i] / 14);
-      col.set([c.r, c.g, c.b], i * 3);
+      if (absEle > 1400) c.lerp(TC.dry, smoothstep(1400, 1900, absEle));
+      if (slope > 0.25) c.lerp(TC.rock, smoothstep(0.25, 0.5, slope));
+      if (absEle > 2200) c.lerp(TC.snow, smoothstep(2200, 2500, absEle) * (1 - slope));
+      if (dists[i] < 14) c.lerp(TC.dirt, 1 - dists[i] / 14);
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
     }
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    const mesh = new THREE.Mesh(geo, this.terrainMat);
+    const mesh = new THREE.Mesh(withSkirt(geo, res), this.terrainMat);
     mesh.receiveShadow = true;
 
     // árboles
     const rnd = seeded(tx * 7919 + tz * 104729 + 13);
     const trees = [];
-    for (let k = 0; k < 420 && trees.length < 160; k++) {
+    for (let k = 0, max = far ? 90 : 160; k < 420 && trees.length < max; k++) {
       const x = tx * s + rnd() * s, z = tz * s + rnd() * s;
       const forest = fbm(x / 300 + 40, z / 300 - 7, 3);
       if (forest < -0.05 && rnd() > 0.15) continue;
@@ -733,7 +785,7 @@ export class Scene3D {
     const r = this.route, x0 = tx * s, z0 = tz * s;
     const bushes = [], rocks = [];
     const every = Math.max(1, Math.round(12 / r.step));
-    for (let i = 0; i < r.n; i += every) {
+    for (let i = far ? r.n : 0; i < r.n; i += every) {
       const x = r.x[i], z = -r.y[i];
       if (x < x0 || x >= x0 + s || z < z0 || z >= z0 + s) continue;
       const a = Math.max(0, i - 2), b = Math.min(r.n - 1, i + 2);
@@ -753,6 +805,7 @@ export class Scene3D {
     }
 
     const group = new THREE.Group();
+    group.userData.res = res;
     group.add(mesh);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), cc = new THREE.Color();
     const place = (list, geo, mat, color, shadow) => {
@@ -763,15 +816,15 @@ export class Scene3D {
         m.compose(pv, q, sv); im.setMatrixAt(i, m);
         if (color) { color(cc, t); im.setColorAt(i, cc); }
       });
-      im.castShadow = shadow;
+      im.castShadow = shadow && !far;
       group.add(im);
     };
     if (trees.length) {
       const pines = trees.filter((t) => t.pine), leafy = trees.filter((t) => !t.pine);
       leafy.forEach((t) => { t.sy = 0.9; });
-      place(trees, this.treeGeo.trunk, this.treeMat.trunk, null, true);
-      place(pines, this.treeGeo.cone, this.treeMat.pine, (c, t) => c.setHSL(0.36 + (t.rot % 1) * 0.04, 0.38, 0.2 + (t.sc - 0.7) * 0.08), true);
-      place(leafy, this.treeGeo.round, this.treeMat.leaf, (c, t) => c.setHSL(0.2 + (t.rot % 1) * 0.07, 0.42, 0.3 + (t.sc - 0.7) * 0.1), true);
+      if (!far) place(trees, this.treeGeo.trunk, this.treeMat.trunk, null, true);
+      place(pines, far ? this.treeGeo.coneLo : this.treeGeo.cone, this.treeMat.pine, (c, t) => c.setHSL(0.36 + (t.rot % 1) * 0.04, 0.38, 0.2 + (t.sc - 0.7) * 0.08), true);
+      place(leafy, far ? this.treeGeo.roundLo : this.treeGeo.round, this.treeMat.leaf, (c, t) => c.setHSL(0.2 + (t.rot % 1) * 0.07, 0.42, 0.3 + (t.sc - 0.7) * 0.1), true);
     }
     place(bushes, this.treeGeo.bush, this.treeMat.bush, (c, t) => c.setHSL(0.2 + t.c * 0.08, 0.35 + t.c * 0.1, 0.24 + t.c * 0.08), true);
     place(rocks, this.treeGeo.rock, this.treeMat.rock, null, true);
@@ -789,23 +842,43 @@ export class Scene3D {
   _updateTiles(px, pz) {
     const s = this.tileSize, R = this.tileRadius;
     const cx = Math.floor(px / s), cz = Math.floor(pz / s);
-    const wanted = new Set();
-    for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) wanted.add(`${cx + dx},${cz + dz}`);
-    for (const [k, t] of this.tiles) if (!wanted.has(k)) { this._disposeTile(t); this.tiles.delete(k); }
-    this.tileQueue = [...wanted].filter((k) => !this.tiles.has(k))
-      .sort((a, b) => {
-        const [ax, az] = a.split(",").map(Number), [bx, bz] = b.split(",").map(Number);
-        return (Math.abs(ax - cx) + Math.abs(az - cz)) - (Math.abs(bx - cx) + Math.abs(bz - cz));
-      });
-    // una baldosa por fotograma para no dar tirones (dos si está casi vacío)
+    const center = `${cx},${cz}`;
+    if (center !== this._center) {
+      // solo al cambiar de baldosa: qué hace falta y con cuánto detalle
+      this._center = center;
+      const want = new Map();
+      for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
+        want.set(`${cx + dx},${cz + dz}`, Math.max(Math.abs(dx), Math.abs(dz)) <= 1 ? this.tileRes : this.farRes);
+      }
+      for (const [k, t] of this.tiles) if (!want.has(k)) { this._disposeTile(t); this.tiles.delete(k); }
+      this.tileQueue = [...want].filter(([k, res]) => !this.tiles.has(k) || this.tiles.get(k).userData.res < res)
+        .map(([k, res]) => { const [tx, tz] = k.split(",").map(Number); return { k, tx, tz, res, d: Math.abs(tx - cx) + Math.abs(tz - cz) }; })
+        .sort((a, b) => a.d - b.d);
+    }
+    // una baldosa por fotograma para no dar tirones (tres al principio)
     const budget = this.tiles.size < 4 ? 3 : 1;
     for (let i = 0; i < budget && this.tileQueue.length; i++) {
-      const k = this.tileQueue.shift();
-      const [tx, tz] = k.split(",").map(Number);
-      const t = this._buildTile(tx, tz);
+      const { k, tx, tz, res } = this.tileQueue.shift();
+      const t = this._buildTile(tx, tz, res);
+      const old = this.tiles.get(k);
+      if (old) this._disposeTile(old);
       this.tiles.set(k, t);
       this.scene.add(t);
     }
+  }
+
+  /** Baja o sube la resolución si el aparato no llega a 50 fps (o le sobra) */
+  _adapt(dt) {
+    const a = (this._ad ??= { t: 0, n: 0, sum: 0, base: this.renderer.getPixelRatio(), pr: this.renderer.getPixelRatio(), good: 0 });
+    if (dt <= 0 || dt > 0.25) return;
+    a.t += dt; a.n++; a.sum += dt;
+    if (a.t < 2) return;
+    const avg = a.sum / a.n;
+    a.t = a.n = a.sum = 0;
+    let pr = a.pr;
+    if (avg > 0.022 && pr > 0.75) { pr = Math.max(0.75, pr - 0.25); a.good = 0; }
+    else if (avg < 0.0175 && pr < a.base && ++a.good >= 4) { pr = Math.min(a.base, pr + 0.25); a.good = 0; }
+    if (pr !== a.pr) { a.pr = pr; this.renderer.setPixelRatio(pr); this.resize(); }
   }
 
   /** Rival fantasma: distancia en metros (null para quitarlo) */
@@ -846,6 +919,7 @@ export class Scene3D {
 
   /** Llamar en cada fotograma */
   update(dt, dist, speed, cadence) {
+    this._adapt(dt);
     if (!this.route) { this.renderer.render(this.scene, this.camera); return; }
     const r = this.route;
     const pos = this._p(dist, 0.25);

@@ -9,11 +9,36 @@
   <title>PedalSim · Rodillo virtual</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='25' cy='70' r='20' fill='none' stroke='%23ff5722' stroke-width='8'/><circle cx='75' cy='70' r='20' fill='none' stroke='%23ff5722' stroke-width='8'/><path d='M25 70 L45 35 L75 70 M45 35 L65 35' stroke='%23ff5722' stroke-width='8' fill='none'/></svg>">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=20261221k">
-  <link rel="stylesheet" href="ride.css?v=20261221k">
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Precarga: el navegador baja todos los módulos a la vez en vez de uno tras otro -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js">
+  <link rel="modulepreload" href="main.js?v=20261222f">
+  <link rel="modulepreload" href="alerts.js?v=20261222f">
+  <link rel="modulepreload" href="analytics.js?v=20261222f">
+  <link rel="modulepreload" href="charts.js?v=20261222f">
+  <link rel="modulepreload" href="climbs.js?v=20261222f">
+  <link rel="modulepreload" href="coach.js?v=20261222f">
+  <link rel="modulepreload" href="dashboard.js?v=20261222f">
+  <link rel="modulepreload" href="designer.js?v=20261222f">
+  <link rel="modulepreload" href="export.js?v=20261222f">
+  <link rel="modulepreload" href="gamification.js?v=20261222f">
+  <link rel="modulepreload" href="ghost.js?v=20261222f">
+  <link rel="modulepreload" href="goals.js?v=20261222f">
+  <link rel="modulepreload" href="library.js?v=20261222f">
+  <link rel="modulepreload" href="pages.js?v=20261222f">
+  <link rel="modulepreload" href="physics.js?v=20261222f">
+  <link rel="modulepreload" href="route.js?v=20261222f">
+  <link rel="modulepreload" href="simulator.js?v=20261222f">
+  <link rel="modulepreload" href="store.js?v=20261222f">
+  <link rel="modulepreload" href="trainers.js?v=20261222f">
+  <link rel="modulepreload" href="widgets.js?v=20261222f">
+  <link rel="modulepreload" href="workouts.js?v=20261222f">
+  <link rel="modulepreload" href="scene3d.js?v=20261222f">
+  <link rel="stylesheet" href="style.css?v=20261222f">
+  <link rel="stylesheet" href="ride.css?v=20261222f">
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script type="importmap">
-    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" } }
   </script>
 </head>
 <body>
@@ -185,9 +210,9 @@
   <nav id="panel" class="open">
     <div class="panel-head">
       <strong>PedalSim <small id="appVer" class="muted"></small></strong>
-      <button id="btnClose" class="ghost" aria-label="Cerrar menú">✕</button>
+      <button id="btnClose" class="nav-close" aria-label="Cerrar menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
-    <div class="tabs">
+    <div class="tabs ptabs">
       <button data-tab="tRoute" class="active">Ruta</button>
       <button data-tab="tTrainer">Rodillo</button>
       <button data-tab="tSettings">Ajustes</button>
@@ -197,9 +222,10 @@
 
     <section id="tRoute" class="tab active">
       <div id="routeInfo" class="card"></div>
-      <label class="file">Abrir GPX / TCX<input type="file" id="fileInput" accept=".gpx,.tcx,application/gpx+xml"></label>
-      <p class="muted">También puedes arrastrar el archivo a la ventana. En Strava: abre una ruta → ⋯ → Exportar GPX.</p>
-      <button id="btnDemo">Cargar ruta de demostración</button>
+      <div class="glist">
+        <label class="grow"><span class="gi" style="background:#2f81f7"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></span><span class="gt"><b>Abrir GPX o TCX</b><small>En Strava: abre una ruta → ⋯ → Exportar GPX</small></span><input type="file" id="fileInput" accept=".gpx,.tcx,application/gpx+xml" hidden></label>
+        <button class="grow" id="btnDemo"><span class="gi" style="background:#3fb950"><svg viewBox="0 0 24 24"><path d="M2.5 20l6.5-11 4 6.5 3-4.5 5.5 9z"/></svg></span><span class="gt"><b>Ruta de demostración</b><small>Un puerto inventado de 14 km</small></span></button>
+      </div>
       <div class="row">
         <label>Empezar en el km <input type="number" id="startKm" min="0" step="0.5" value="0"></label>
         <button id="btnRestart">Volver a empezar</button>
@@ -230,7 +256,7 @@
           <button id="btnConnect" class="primary">Conectar rodillo</button>
           <button id="btnDisconnect" disabled>Desconectar</button>
         </div>
-        <label class="check"><input type="checkbox" id="showAll"> Mostrar todos los dispositivos (si no aparece)</label>
+        <div class="glist inset"><label class="grow tog"><span class="gt"><b>Mostrar todos los dispositivos</b><small>Si tu rodillo no aparece en la lista</small></span><input type="checkbox" id="showAll" class="sw"></label></div>
         <button id="btnHr">Conectar pulsómetro aparte</button>
         <p id="btNote" class="muted"></p>
       </div>
@@ -240,37 +266,47 @@
           <input type="range" id="mockCad" min="0" max="130" value="0"></label>
         <label>Potencia en modos SIM: <b id="mockPowVal">180</b> W
           <input type="range" id="mockPow" min="0" max="600" step="5" value="180"></label>
-        <label class="check"><input type="checkbox" id="autopilot"> Piloto automático (pedalea y cambia solo)</label>
+        <div class="glist inset"><label class="grow tog"><span class="gt"><b>Piloto automático</b><small>Pedalea y cambia solo, para probar</small></span><input type="checkbox" id="autopilot" class="sw"></label></div>
       </div>
     </section>
 
     <section id="tSettings" class="tab">
-      <label>Modo de control
-        <select id="sMode"></select></label>
-      <p class="muted" id="modeHelp"></p>
-      <label>Dificultad de las pendientes: <b id="sDiffVal">100</b> %
-        <input type="range" id="sDiff" min="25" max="150" step="5" value="100"></label>
-      <div class="grid2">
-        <label>Tu peso (kg)<input type="number" id="sRider" min="30" max="160" step="0.5"></label>
-        <label>Peso bici (kg)<input type="number" id="sBike" min="5" max="25" step="0.5"></label>
-        <label>CdA (aire)<input type="number" id="sCda" min="0.2" max="0.6" step="0.01"></label>
-        <label>Crr (rodadura)<input type="number" id="sCrr" min="0.002" max="0.012" step="0.0005"></label>
-        <label>Potencia mín. ERG (W)<input type="number" id="sMinP" min="0" max="150" step="5"></label>
-        <label>Potencia máx. ERG (W)<input type="number" id="sMaxP" min="200" max="2000" step="10"></label>
+      <h3>Cómo se siente</h3>
+      <div class="card">
+        <label>Modo de control<select id="sMode"></select></label>
+        <p class="muted" id="modeHelp"></p>
+        <label>Dificultad de las pendientes: <b id="sDiffVal">100</b> %
+          <input type="range" id="sDiff" min="25" max="150" step="5" value="100"></label>
+        <div class="grid2">
+          <label>Tu peso (kg)<input type="number" id="sRider" min="30" max="160" step="0.5" inputmode="decimal"></label>
+          <label>Peso bici (kg)<input type="number" id="sBike" min="5" max="25" step="0.5" inputmode="decimal"></label>
+        </div>
       </div>
-      <h3>Desarrollos</h3>
-      <label>Transmisión<select id="sGears"></select></label>
-      <div class="grid2">
-        <label>Rueda (perímetro, m)<input type="number" id="sWheel" min="1.8" max="2.4" step="0.005"></label>
-        <label>Ref. modo SIM (plato/piñón)<input type="text" id="sRef" placeholder="50/19"></label>
+      <h3>Durante la ruta</h3>
+      <div class="glist">
+        <label class="grow tog"><span class="gt"><b>Calentamiento automático</b><small>5 min suaves al empezar una ruta</small></span><input type="checkbox" id="sWarm" class="sw"></label>
+        <label class="grow tog"><span class="gt"><b>Avisos de voz</b><small>Subidas, rampas, último kilómetro y meta</small></span><input type="checkbox" id="sVoice" class="sw"></label>
+        <label class="grow tog"><span class="gt"><b>Repetir la ruta</b><small>Vuelve a empezar al llegar a meta</small></span><input type="checkbox" id="sLoop" class="sw"></label>
       </div>
-      <label class="check"><input type="checkbox" id="sSeq"> Cambio secuencial (2 botones recorren todas las marchas)</label>
-      <h3>Otros</h3>
-      <label class="check"><input type="checkbox" id="sLoop"> Repetir la ruta al llegar a meta</label>
-      <label class="check"><input type="checkbox" id="sWarm"> Calentamiento automático: 5 min suaves al empezar una ruta</label>
-      <label class="check"><input type="checkbox" id="sVoice"> Avisos de voz (subidas, rampas, último kilómetro, meta)</label>
-      <p class="muted">El maillot y el cuadro se eligen en Entrenador → Medallas.</p>
-      <div class="row"><button id="btnKeys">Atajos de teclado</button><button id="btnResetSettings" class="ghost">Restablecer ajustes</button></div>
+      <details class="adv">
+        <summary>Ajustes avanzados</summary>
+        <div class="card">
+          <div class="grid2">
+            <label>CdA (aire)<input type="number" id="sCda" min="0.2" max="0.6" step="0.01" inputmode="decimal"></label>
+            <label>Crr (rodadura)<input type="number" id="sCrr" min="0.002" max="0.012" step="0.0005" inputmode="decimal"></label>
+            <label>Potencia mín. ERG (W)<input type="number" id="sMinP" min="0" max="150" step="5" inputmode="numeric"></label>
+            <label>Potencia máx. ERG (W)<input type="number" id="sMaxP" min="200" max="2000" step="10" inputmode="numeric"></label>
+          </div>
+          <label>Transmisión<select id="sGears"></select></label>
+          <div class="grid2">
+            <label>Rueda (perímetro, m)<input type="number" id="sWheel" min="1.8" max="2.4" step="0.005" inputmode="decimal"></label>
+            <label>Ref. modo SIM (plato/piñón)<input type="text" id="sRef" placeholder="50/19"></label>
+          </div>
+        </div>
+        <div class="glist"><label class="grow tog"><span class="gt"><b>Cambio secuencial</b><small>Dos botones recorren todas las marchas</small></span><input type="checkbox" id="sSeq" class="sw"></label></div>
+      </details>
+      <p class="caption">El maillot y el cuadro se eligen en el trofeo → Medallas.</p>
+      <div class="row"><button id="btnKeys" class="desk-only">Atajos de teclado</button><button id="btnResetSettings" class="ghost">Restablecer ajustes</button></div>
     </section>
 
     <section id="tMobile" class="tab">
@@ -339,6 +375,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="main.js?v=20261221k"></script>
+  <script type="module" src="main.js?v=20261222f"></script>
 </body>
 </html>

@@ -171,47 +171,4 @@ export class Recorder {
 
   get length() { return this.samples.length; }
 
-  toTCX(name = "PedalSim") {
-    const start = this.start || new Date();
-    const iso = (sec) => new Date(start.getTime() + sec * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
-    const s = this.samples;
-    const last = s[s.length - 1] || { t: 0, dist: 0 };
-    const pts = s.map((p) => `
-        <Trackpoint>
-          <Time>${iso(p.t)}</Time>
-          <Position><LatitudeDegrees>${p.lat.toFixed(7)}</LatitudeDegrees><LongitudeDegrees>${p.lon.toFixed(7)}</LongitudeDegrees></Position>
-          <AltitudeMeters>${p.ele.toFixed(1)}</AltitudeMeters>
-          <DistanceMeters>${p.dist.toFixed(1)}</DistanceMeters>${p.hr ? `
-          <HeartRateBpm><Value>${Math.round(p.hr)}</Value></HeartRateBpm>` : ""}
-          <Cadence>${Math.round(p.cad || 0)}</Cadence>
-          <Extensions><ns3:TPX><ns3:Speed>${p.speed.toFixed(2)}</ns3:Speed><ns3:Watts>${Math.round(p.power || 0)}</ns3:Watts></ns3:TPX></Extensions>
-        </Trackpoint>`).join("");
-    return `<?xml version="1.0" encoding="UTF-8"?>
-<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:ns3="http://www.garmin.com/xmlschemas/ActivityExtension/v2">
-  <Activities>
-    <Activity Sport="Biking">
-      <Id>${iso(0)}</Id>
-      <Lap StartTime="${iso(0)}">
-        <TotalTimeSeconds>${last.t}</TotalTimeSeconds>
-        <DistanceMeters>${(last.dist || 0).toFixed(1)}</DistanceMeters>
-        <Intensity>Active</Intensity>
-        <TriggerMethod>Manual</TriggerMethod>
-        <Track>${pts}
-        </Track>
-      </Lap>
-      <Notes>${name.replace(/[<&>]/g, "")} · PedalSim (rodillo virtual)</Notes>
-    </Activity>
-  </Activities>
-</TrainingCenterDatabase>`;
-  }
-
-  download(name) {
-    const blob = new Blob([this.toTCX(name)], { type: "application/vnd.garmin.tcx+xml" });
-    const a = document.createElement("a");
-    const stamp = (this.start || new Date()).toISOString().slice(0, 16).replace(/[:T]/g, "-");
-    a.href = URL.createObjectURL(blob);
-    a.download = `pedalsim-${stamp}.tcx`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  }
 }

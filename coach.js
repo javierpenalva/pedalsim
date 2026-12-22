@@ -1,9 +1,9 @@
 // Entrenador: arma un plan de 4 semanas (3 de carga + 1 de descarga) según tu objetivo,
 // tus días disponibles y tu forma, y te da consejos cada día. Funciona sin internet.
 
-import { WORKOUTS, buildWorkout, workoutTss } from "./workouts.js?v=20261221k";
-import { fitnessSeries, formState, estimateFtp, dayKey, parseDay, addDays } from "./analytics.js?v=20261221k";
-import { PROFILES } from "./designer.js?v=20261221k";
+import { WORKOUTS, buildWorkout, workoutTss } from "./workouts.js?v=20261222f";
+import { fitnessSeries, formState, estimateFtp, dayKey, parseDay, addDays } from "./analytics.js?v=20261222f";
+import { PROFILES } from "./designer.js?v=20261222f";
 
 export const GOALS = {
   ftp: { name: "Subir mi potencia (FTP)", desc: "Intervalos de calidad + base aeróbica" },
@@ -154,7 +154,7 @@ export function fullWeeks(plan) {
   const byWeek = {};
   const start = parseDay(plan.start);
   for (const it of plan.items) {
-    const w = Math.floor((parseDay(it.date) - start) / (7 * 864e5));
+    const w = Math.floor(Math.round((parseDay(it.date) - start) / 864e5) / 7);
     byWeek[w] = byWeek[w] || { total: 0, done: 0, past: true };
     byWeek[w].total++;
     if (it.done) byWeek[w].done++;

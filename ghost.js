@@ -2,7 +2,7 @@
  * Rival fantasma: tu mejor vez en esta ruta (o la última, si nunca la terminaste),
  * reproducida segundo a segundo a partir de la grabación guardada.
  */
-import { loadTrack, trackIds } from "./export.js?v=20261221k";
+import { loadTrack, trackIds } from "./export.js?v=20261222f";
 
 export class Ghost {
   constructor() { this.clear(); }

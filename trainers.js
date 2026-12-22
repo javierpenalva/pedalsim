@@ -129,11 +129,12 @@ export class FtmsTrainer extends EventTarget {
 
   get name() { return this.device?.name || "Rodillo FTMS"; }
 
-  async connect({ showAll = false } = {}) {
+  async connect({ showAll = false, onPicked } = {}) {
     if (!bluetoothAvailable()) throw new Error("Este navegador no tiene Web Bluetooth (usa Chrome o Edge en http://localhost)");
     this.device = await pickDevice(showAll
       ? [{ acceptAllDevices: true, optionalServices: [FTMS, HRS, CPS] }]
       : [{ filters: [{ services: [FTMS] }], optionalServices: [HRS, CPS] }, { acceptAllDevices: true, optionalServices: [FTMS, HRS, CPS] }], this.log);
+    onPicked?.();
     this.device.addEventListener("gattserverdisconnected", () => this._onDisconnect());
     await this._setup();
   }
@@ -256,11 +257,16 @@ export class FtmsTrainer extends EventTarget {
     this.dispatchEvent(new Event("disconnected"));
     if (this._manual) { this._manual = false; this.log("Desconectado"); return; }
     this.log("Se ha perdido la conexión, reintentando…", "warn");
-    for (let i = 1; i <= 5; i++) {
-      await new Promise((r) => setTimeout(r, 1500 * i));
-      try { await this._setup(); return; } catch (e) { this.log(`Reintento ${i}: ${e.message}`, "warn"); }
-    }
-    this.log("No he podido reconectar. Pulsa Conectar otra vez.", "error");
+    if (this._reconnecting) return;
+    this._reconnecting = true;
+    try {
+      for (let i = 1; i <= 5; i++) {
+        await new Promise((r) => setTimeout(r, 1500 * i));
+        if (this._manual) { this._manual = false; return; } // se pulsó Desconectar mientras reintentaba
+        try { await this._setup(); return; } catch (e) { this.log(`Reintento ${i}: ${e.message}`, "warn"); }
+      }
+      this.log("No he podido reconectar. Pulsa Conectar otra vez.", "error");
+    } finally { this._reconnecting = false; }
   }
 }
 
@@ -458,14 +464,20 @@ export class BkoolTrainer extends EventTarget {
     this.connected = false;
     this.writeChar = null;
     this._q = [];
+    clearInterval(this._cadTimer);
     this.dispatchEvent(new Event("disconnected"));
     if (this._manual) { this._manual = false; this.log("Desconectado"); return; }
     this.log("Se ha perdido la conexión con la Bkool, reintentando…", "warn");
-    for (let i = 1; i <= 5; i++) {
-      await new Promise((r) => setTimeout(r, 1500 * i));
-      try { await this._setup(); return; } catch (e) { this.log(`Reintento ${i}: ${e.message}`, "warn"); }
-    }
-    this.log("No he podido reconectar. Pulsa Conectar otra vez.", "error");
+    if (this._reconnecting) return;
+    this._reconnecting = true;
+    try {
+      for (let i = 1; i <= 5; i++) {
+        await new Promise((r) => setTimeout(r, 1500 * i));
+        if (this._manual) { this._manual = false; return; } // se pulsó Desconectar mientras reintentaba
+        try { await this._setup(); return; } catch (e) { this.log(`Reintento ${i}: ${e.message}`, "warn"); }
+      }
+      this.log("No he podido reconectar. Pulsa Conectar otra vez.", "error");
+    } finally { this._reconnecting = false; }
   }
 }
 

@@ -1,17 +1,17 @@
 // Ventana del entrenador: plan, entrenamientos, progreso, medallas y diseñador de rutas.
 
-import { GOALS, generatePlan, replan, itemStatus, swapToRecovery, advice } from "./coach.js?v=20261221k";
-import { WORKOUTS, buildWorkout, workoutTss, stepPower } from "./workouts.js?v=20261221k";
-import { weekSummary, fitnessSeries, formState, weekly, totals, records, BEST_DURATIONS, DURATION_NAMES, dayKey, parseDay, addDays } from "./analytics.js?v=20261221k";
-import { BADGES, levelInfo, JERSEYS, FRAMES, isUnlocked, needText, nearestBadges, xpForLevel } from "./gamification.js?v=20261221k";
-import { PROFILES, TEMPLATES, DEFAULT_SPEC, generateRoute, estimateTime, routeToGpx } from "./designer.js?v=20261221k";
-import { lineChart, barChart, drawWorkout, ZONES, SERIES } from "./charts.js?v=20261221k";
-import { Profile } from "./widgets.js?v=20261221k";
-import { trackIds } from "./export.js?v=20261221k";
-import { libraryItems, routeStats, profileSvg, LEVELS } from "./library.js?v=20261221k";
-import { CLIMBS, climbKms, climbMax, climbRoute } from "./climbs.js?v=20261221k";
-import { GOAL_TYPES, goalTitle, evaluate, goalAdvice, hm } from "./goals.js?v=20261221k";
-import { gcol, hms } from "./pages.js?v=20261221k";
+import { GOALS, generatePlan, replan, itemStatus, swapToRecovery, advice } from "./coach.js?v=20261222f";
+import { WORKOUTS, buildWorkout, workoutTss, stepPower } from "./workouts.js?v=20261222f";
+import { weekSummary, fitnessSeries, formState, weekly, totals, records, BEST_DURATIONS, DURATION_NAMES, dayKey, parseDay, addDays } from "./analytics.js?v=20261222f";
+import { BADGES, levelInfo, JERSEYS, FRAMES, isUnlocked, needText, nearestBadges, xpForLevel } from "./gamification.js?v=20261222f";
+import { PROFILES, TEMPLATES, DEFAULT_SPEC, generateRoute, estimateTime, routeToGpx } from "./designer.js?v=20261222f";
+import { lineChart, barChart, drawWorkout, ZONES } from "./charts.js?v=20261222f";
+import { Profile } from "./widgets.js?v=20261222f";
+import { trackIds } from "./export.js?v=20261222f";
+import { libraryItems, routeStats, profileSvg, LEVELS } from "./library.js?v=20261222f";
+import { CLIMBS, climbRoute } from "./climbs.js?v=20261222f";
+import { GOAL_TYPES, goalTitle, evaluate, goalAdvice } from "./goals.js?v=20261222f";
+import { gcol, hms } from "./pages.js?v=20261222f";
 
 const n1 = (x) => Number(x).toLocaleString("es-ES", { maximumFractionDigits: 1 });
 const hmsIn = (s) => { s = Math.round(s); return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
@@ -95,7 +95,7 @@ export class Dashboard {
         <div class="row">${action}<button class="ghost small" data-gdel="${g.id}">Borrar meta</button></div>
       </div>`;
     }).join("");
-    const in8 = new Date(Date.now() + 56 * 86400000).toISOString().slice(0, 10);
+    const in8 = dayKey(addDays(new Date(), 56));
     return `<h3>Tus metas</h3>
       ${cards || `<div class="card muted">Ponte una meta concreta con fecha: el entrenador orienta el plan hacia ella y te dice si vas a tiempo.</div>`}
       <details class="card goal-new" ${goals.length ? "" : "open"}>
@@ -433,7 +433,7 @@ export class Dashboard {
     for (const it of plan.items) {
       if (it.date < from) continue;
       const d = parseDay(it.date);
-      const w = Math.floor((d - start) / 864e5 / 7);
+      const w = Math.floor(Math.round((d - start) / 864e5) / 7);
       if (w !== lastW) { agenda += `<div class="ag-week">Semana ${w + 1} · ${w === 3 ? "descarga" : "carga"}</div>`; lastW = w; }
       const st = itemStatus(it, today);
       const color = it.kind === "workout" ? WORKOUTS[it.workoutId]?.color : "#26a69a";

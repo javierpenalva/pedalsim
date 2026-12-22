@@ -1,24 +1,24 @@
 // PedalSim: une todas las piezas (ruta, física, rodillo, 3D, interfaz).
 
-import { Route, parseTrackFile, demoRoute } from "./route.js?v=20261221k";
-import { Physics, Gearbox, GEAR_PRESETS } from "./physics.js?v=20261221k";
-import { Simulator, MODES, LEVEL_MIN, LEVEL_MAX } from "./simulator.js?v=20261221k";
-import { FtmsTrainer, BkoolTrainer, HeartRateMonitor, MockTrainer, bluetoothAvailable } from "./trainers.js?v=20261221k";
-import { MiniMap, Recorder } from "./widgets.js?v=20261221k";
-import { RideUI } from "./pages.js?v=20261221k";
-import { store } from "./store.js?v=20261221k";
-import { WorkoutPlayer, buildWorkout, stepPower } from "./workouts.js?v=20261221k";
-import { summarize, improvements } from "./analytics.js?v=20261221k";
-import { award, levelInfo, JERSEYS, FRAMES } from "./gamification.js?v=20261221k";
-import { linkSession, fullWeeks } from "./coach.js?v=20261221k";
-import { generateRoute } from "./designer.js?v=20261221k";
-import { Dashboard } from "./dashboard.js?v=20261221k";
-import { drawWorkout } from "./charts.js?v=20261221k";
-import { saveTrack, loadTrack, deliverTCX, stravaUploadStatus, uploadToStrava } from "./export.js?v=20261221k";
-import { Ghost } from "./ghost.js?v=20261221k";
-import { evaluate as evalGoal, goalTitle } from "./goals.js?v=20261221k";
-import { TerrainAlerts } from "./alerts.js?v=20261221k";
-import { CLIMBS, climbRoute } from "./climbs.js?v=20261221k";
+import { Route, parseTrackFile, demoRoute } from "./route.js?v=20261222f";
+import { Physics, Gearbox, GEAR_PRESETS } from "./physics.js?v=20261222f";
+import { Simulator, MODES, LEVEL_MIN, LEVEL_MAX } from "./simulator.js?v=20261222f";
+import { FtmsTrainer, BkoolTrainer, HeartRateMonitor, MockTrainer, bluetoothAvailable } from "./trainers.js?v=20261222f";
+import { MiniMap, Recorder } from "./widgets.js?v=20261222f";
+import { RideUI } from "./pages.js?v=20261222f";
+import { store } from "./store.js?v=20261222f";
+import { WorkoutPlayer, buildWorkout, stepPower } from "./workouts.js?v=20261222f";
+import { summarize, improvements } from "./analytics.js?v=20261222f";
+import { award, levelInfo, JERSEYS, FRAMES } from "./gamification.js?v=20261222f";
+import { linkSession, fullWeeks } from "./coach.js?v=20261222f";
+import { generateRoute } from "./designer.js?v=20261222f";
+import { Dashboard } from "./dashboard.js?v=20261222f";
+import { drawWorkout } from "./charts.js?v=20261222f";
+import { saveTrack, loadTrack, deliverTCX, stravaUploadStatus, uploadToStrava } from "./export.js?v=20261222f";
+import { Ghost } from "./ghost.js?v=20261222f";
+import { evaluate as evalGoal, goalTitle } from "./goals.js?v=20261222f";
+import { TerrainAlerts } from "./alerts.js?v=20261222f";
+import { CLIMBS, climbRoute } from "./climbs.js?v=20261222f";
 
 const $ = (id) => document.getElementById(id);
 const fmt1 = (x) => x.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -146,6 +146,7 @@ async function connectTrainer() {
     toast("No se abre la lista. Marca «Mostrar todos los dispositivos» y pulsa Conectar otra vez", 6000);
   }, 8000);
   const t = $("connKind").value === "bkool" ? new BkoolTrainer(log) : new FtmsTrainer(log);
+  $("btnConnect").disabled = true; // evita abrir dos listas con dos toques
   t.addEventListener("data", onTrainerData);
   t.addEventListener("connected", setConnPill);
   t.addEventListener("disconnected", setConnPill);
@@ -166,6 +167,8 @@ async function connectTrainer() {
     }, 15000);
   } catch (e) {
     settled = true;
+    try { t.disconnect(); } catch { /* ya estaba desconectado */ }
+    setConnPill();
     if (e.name === "NotFoundError" && /cancel/i.test(e.message || "cancel")) log("No se eligió ningún dispositivo", "warn");
     else {
       log(`No se pudo conectar: ${e.name}: ${e.message}`, "error");
@@ -738,13 +741,13 @@ window.addEventListener("keydown", (e) => {
     case "c": case "C": cycleCamera(); break;
     case "m": case "M": $("panel").classList.toggle("open"); break;
     case "h": case "H": case "?": $("help").classList.toggle("hidden"); break;
-    case "t": case "T": dash.isOpen ? dash.close() : dash.open(); break;
+    case "t": case "T": dash && (dash.isOpen ? dash.close() : dash.open()); break;
     case "+": player.active && player.adjust(0.05); break;
     case "-": player.active && player.adjust(-0.05); break;
     case "f": case "F":
       if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen();
       break;
-    case "Escape": $("help").classList.add("hidden"); $("finish").classList.add("hidden"); dash.close(); break;
+    case "Escape": $("help").classList.add("hidden"); $("finish").classList.add("hidden"); dash?.close(); break;
     default: return;
   }
   if (handled) e.preventDefault();
@@ -927,12 +930,13 @@ function simStep() {
   }
 }
 
-let last = performance.now();
+let last = performance.now(), lastMapDist = -1;
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  if (ui.sceneVisible) { scene?.setGhost(ghostDist()); scene?.update(dt, sim.dist, sim.v, sim.input.cadence); }
-  minimap.update(sim.dist);
+  // el 3D no se dibuja si no se ve (otra página en el móvil o el panel del trofeo encima): ahorra batería
+  if (ui.sceneVisible && !dash?.isOpen && !document.hidden) { scene?.setGhost(ghostDist()); scene?.update(dt, sim.dist, sim.v, sim.input.cadence); }
+  if (sim.dist !== lastMapDist) { lastMapDist = sim.dist; minimap.update(sim.dist); }
   updateHud(dt);
   requestAnimationFrame(frame);
 }
@@ -1036,7 +1040,7 @@ async function remoteInit() {
 }
 
 // ---------- arranque ----------
-export const VERSION = "20261221k";
+export const VERSION = "20261222f";
 window.addEventListener("error", (e) => { log(`Error: ${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})`, "error"); toast(`Error: ${e.message}`, 5000); });
 window.addEventListener("unhandledrejection", (e) => { const m = e.reason?.message || String(e.reason); log(`Error: ${m}`, "error"); toast(`Error: ${m}`, 5000); });
 let dash;
@@ -1061,8 +1065,9 @@ async function init() {
   setConnPill();
   updateLevelPill();
   try {
-    const { Scene3D } = await import("./scene3d.js?v=20261221k");
+    const { Scene3D } = await import("./scene3d.js?v=20261222f");
     scene = new Scene3D($("scene"));
+    if (location.search.includes("perf")) window.__ps = { scene, sim, ui };
     applySettings();
     applyRewards();
   } catch (e) {
@@ -1075,7 +1080,7 @@ async function init() {
     const climb = lastRoute?.climb && CLIMBS.find((c) => c.id === lastRoute.climb);
     if (climb) { loadRoute(climbRoute(climb)); loaded = true; }
     else if (lastRoute?.spec) { loadRoute(generateRoute(lastRoute.spec, physics, ftpNow())); loaded = true; }
-    else if (lastRoute) { loadTrackText(lastRoute.text, lastRoute.name); loaded = !!sim.route; }
+    else if (lastRoute?.text) { loadTrackText(lastRoute.text, lastRoute.name); loaded = !!sim.route; }
   } catch { /* nada */ }
   if (!loaded) loadRoute(demoRoute());
   remoteInit();
