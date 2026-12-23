@@ -7,19 +7,28 @@ export class MiniMap {
     this.ok = typeof window.L !== "undefined";
     if (!this.ok) { el.innerHTML = "<p class='muted pad'>Mapa no disponible (sin conexión a internet)</p>"; return; }
     this.map = L.map(el, { zoomControl: false, attributionControl: true }).setView([40.4, -3.7], 5);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 18,
-      attribution: "© OpenStreetMap",
-    }).addTo(this.map);
+    this.setBase("cycle");
     this.follow = true;
     this.map.on("dragstart", () => { this.follow = false; });
+  }
+
+  /** Fondo: "osm", "topo" o, por defecto, el mapa ciclista CyclOSM */
+  setBase(kind) {
+    if (!this.ok || kind === this.base) return;
+    const [url, max, by] = {
+      osm: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png", 19, "© OpenStreetMap"],
+      topo: ["https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", 17, "© OpenStreetMap, OpenTopoMap"],
+    }[kind] || ["https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png", 19, "© OpenStreetMap, CyclOSM"];
+    this.base = kind;
+    this.tiles?.remove();
+    this.tiles = L.tileLayer(url, { maxZoom: max, subdomains: "abc", attribution: by });
+    if (this.route?.onMap !== false) this.tiles.addTo(this.map);
   }
 
   setRoute(route) {
     if (!this.ok) return;
     // las rutas inventadas no están en ningún sitio real: sin mapa de fondo
-    if (!this.tiles) this.map.eachLayer((l) => { if (l instanceof L.TileLayer) this.tiles = l; });
-    if (route.synthetic) { this.tiles?.remove(); this.el.classList.add("synthetic"); }
+    if (!route.onMap) { this.tiles?.remove(); this.el.classList.add("synthetic"); }
     else { if (this.tiles && !this.map.hasLayer(this.tiles)) this.tiles.addTo(this.map); this.el.classList.remove("synthetic"); }
     if (this.line) this.line.remove();
     if (this.done) this.done.remove();

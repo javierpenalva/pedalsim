@@ -1,9 +1,9 @@
 // Entrenador: arma un plan de 4 semanas (3 de carga + 1 de descarga) según tu objetivo,
 // tus días disponibles y tu forma, y te da consejos cada día. Funciona sin internet.
 
-import { WORKOUTS, buildWorkout, workoutTss } from "./workouts.js?v=20261222f";
-import { fitnessSeries, formState, estimateFtp, dayKey, parseDay, addDays } from "./analytics.js?v=20261222f";
-import { PROFILES } from "./designer.js?v=20261222f";
+import { WORKOUTS, buildWorkout, workoutTss } from "./workouts.js?v=20261223f";
+import { fitnessSeries, formState, estimateFtp, dayKey, parseDay, addDays } from "./analytics.js?v=20261223f";
+import { PROFILES } from "./designer.js?v=20261223f";
 
 export const GOALS = {
   ftp: { name: "Subir mi potencia (FTP)", desc: "Intervalos de calidad + base aeróbica" },

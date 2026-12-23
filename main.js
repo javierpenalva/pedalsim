@@ -1,24 +1,25 @@
 // PedalSim: une todas las piezas (ruta, física, rodillo, 3D, interfaz).
 
-import { Route, parseTrackFile, demoRoute } from "./route.js?v=20261222f";
-import { Physics, Gearbox, GEAR_PRESETS } from "./physics.js?v=20261222f";
-import { Simulator, MODES, LEVEL_MIN, LEVEL_MAX } from "./simulator.js?v=20261222f";
-import { FtmsTrainer, BkoolTrainer, HeartRateMonitor, MockTrainer, bluetoothAvailable } from "./trainers.js?v=20261222f";
-import { MiniMap, Recorder } from "./widgets.js?v=20261222f";
-import { RideUI } from "./pages.js?v=20261222f";
-import { store } from "./store.js?v=20261222f";
-import { WorkoutPlayer, buildWorkout, stepPower } from "./workouts.js?v=20261222f";
-import { summarize, improvements } from "./analytics.js?v=20261222f";
-import { award, levelInfo, JERSEYS, FRAMES } from "./gamification.js?v=20261222f";
-import { linkSession, fullWeeks } from "./coach.js?v=20261222f";
-import { generateRoute } from "./designer.js?v=20261222f";
-import { Dashboard } from "./dashboard.js?v=20261222f";
-import { drawWorkout } from "./charts.js?v=20261222f";
-import { saveTrack, loadTrack, deliverTCX, stravaUploadStatus, uploadToStrava } from "./export.js?v=20261222f";
-import { Ghost } from "./ghost.js?v=20261222f";
-import { evaluate as evalGoal, goalTitle } from "./goals.js?v=20261222f";
-import { TerrainAlerts } from "./alerts.js?v=20261222f";
-import { CLIMBS, climbRoute } from "./climbs.js?v=20261222f";
+import { Route, parseTrackFile, demoRoute } from "./route.js?v=20261223f";
+import { Physics, Gearbox, GEAR_PRESETS } from "./physics.js?v=20261223f";
+import { Simulator, MODES, LEVEL_MIN, LEVEL_MAX } from "./simulator.js?v=20261223f";
+import { FtmsTrainer, BkoolTrainer, HeartRateMonitor, MockTrainer, bluetoothAvailable } from "./trainers.js?v=20261223f";
+import { MiniMap, Recorder } from "./widgets.js?v=20261223f";
+import { MapView, VIEWS } from "./mapview.js?v=20261223f";
+import { RideUI } from "./pages.js?v=20261223f";
+import { store } from "./store.js?v=20261223f";
+import { WorkoutPlayer, buildWorkout, stepPower } from "./workouts.js?v=20261223f";
+import { summarize, improvements } from "./analytics.js?v=20261223f";
+import { award, levelInfo, JERSEYS, FRAMES } from "./gamification.js?v=20261223f";
+import { linkSession, fullWeeks } from "./coach.js?v=20261223f";
+import { generateRoute } from "./designer.js?v=20261223f";
+import { Dashboard } from "./dashboard.js?v=20261223f";
+import { drawWorkout } from "./charts.js?v=20261223f";
+import { saveTrack, loadTrack, deliverTCX, stravaUploadStatus, uploadToStrava } from "./export.js?v=20261223f";
+import { Ghost } from "./ghost.js?v=20261223f";
+import { evaluate as evalGoal, goalTitle } from "./goals.js?v=20261223f";
+import { TerrainAlerts } from "./alerts.js?v=20261223f";
+import { CLIMBS, climbRoute } from "./climbs.js?v=20261223f";
 
 const $ = (id) => document.getElementById(id);
 const fmt1 = (x) => x.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -74,6 +75,7 @@ const sim = new Simulator({ physics, gearbox });
 const recorder = new Recorder();
 const minimap = new MiniMap($("minimap"));
 let scene = null;
+const mapView = new MapView($("mapview"), $("mapAttr"));
 
 function applySettings() {
   physics.set(settings);
@@ -222,6 +224,8 @@ function loadRoute(route, { keepPosition = false } = {}) {
   minimap.setRoute(route);
   ui.setRoute(route);
   scene?.setRoute(route);
+  mapView.setRoute(route);
+  applyView();
   loadGhost(route);
   alerts.reset();
   warm = { skipped: false, done: sim.dist > 50 };
@@ -715,7 +719,37 @@ function pollGamepad() {
 }
 
 // ---------- teclado ----------
+/** Vista que toca ahora: las rutas inventadas solo existen en la simulación 3D */
+function currentView() { return !sim.route?.onMap || !VIEWS[settings.view] ? "3d" : settings.view; }
+function applyView() {
+  const v = currentView(), isMap = v !== "3d";
+  document.body.classList.toggle("map-on", isMap);
+  if (!isMap) { mapView.hide(); return; }
+  mapView.show(v, { cycleways: !!settings.cycleways }).catch((e) => {
+    log(`Mapa: ${e.message}`, "error"); toast(`No se puede mostrar el mapa: ${e.message}`, 4000);
+    settings.view = "3d"; applyView();
+  });
+}
+function setView(v) { settings.view = v; saveSettings(); applyView(); minimap.setBase(v); }
+function openViews() {
+  const fake = !sim.route?.onMap, cur = currentView();
+  $("viewNote").classList.toggle("hidden", !fake);
+  $("viewList").innerHTML = Object.entries(VIEWS).map(([k, x]) => `<button class="grow" data-view="${k}"${fake && k !== "3d" ? " disabled" : ""}>
+    <span class="gi" style="background:${x.color}"><svg viewBox="0 0 24 24"><path d="${x.icon}"/></svg></span>
+    <span class="gt"><b>${x.name}</b><small>${x.sub}</small></span>${k === cur ? '<svg class="chev tick" viewBox="0 0 24 24" aria-label="Elegida"><path d="M5 12.5 10 17.5 19.5 7"/></svg>' : ""}</button>`).join("");
+  $("viewList").querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => { $("viewSheet").classList.add("hidden"); setView(b.dataset.view); }));
+  $("viewWays").checked = !!settings.cycleways;
+  $("viewSheet").classList.remove("hidden");
+}
+function applyTheme() {
+  const pref = settings.theme || "light";
+  const t = pref === "auto" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : pref;
+  document.documentElement.dataset.theme = t;
+  document.querySelector("meta[name=theme-color]").content = t === "dark" ? "#0a0c0f" : "#f2f4f7";
+  document.querySelectorAll("[data-theme-set]").forEach((b) => b.classList.toggle("active", b.dataset.themeSet === pref));
+}
 function cycleCamera() {
+  if (document.body.classList.contains("map-on")) { toast(mapView.nextCamera(), 900); return; }
   if (!scene) return;
   toast(scene.nextCamera(), 900);
 }
@@ -739,6 +773,7 @@ window.addEventListener("keydown", (e) => {
     case "s": case "S": setMockCad(mock.targetCadence - 5); break;
     case "x": case "X": setMockCad(0); break;
     case "c": case "C": cycleCamera(); break;
+    case "v": case "V": openViews(); break;
     case "m": case "M": $("panel").classList.toggle("open"); break;
     case "h": case "H": case "?": $("help").classList.toggle("hidden"); break;
     case "t": case "T": dash && (dash.isOpen ? dash.close() : dash.open()); break;
@@ -747,7 +782,7 @@ window.addEventListener("keydown", (e) => {
     case "f": case "F":
       if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen();
       break;
-    case "Escape": $("help").classList.add("hidden"); $("finish").classList.add("hidden"); dash?.close(); break;
+    case "Escape": $("help").classList.add("hidden"); $("finish").classList.add("hidden"); $("viewSheet").classList.add("hidden"); dash?.close(); break;
     default: return;
   }
   if (handled) e.preventDefault();
@@ -776,6 +811,17 @@ function bindUi() {
   $("wkSkip").onclick = () => player.skip();
   $("wkStop").onclick = () => player.stop("stop");
   $("btnCam").onclick = cycleCamera;
+  $("btnView").onclick = openViews;
+  $("btnZoomIn").onclick = () => mapView.zoom(0.7);
+  $("btnZoomOut").onclick = () => mapView.zoom(-0.7);
+  $("viewClose").onclick = () => $("viewSheet").classList.add("hidden");
+  $("viewSheet").onclick = (e) => { if (e.target === $("viewSheet")) $("viewSheet").classList.add("hidden"); };
+  $("viewRoutes").onclick = () => { $("viewSheet").classList.add("hidden"); dash.open("climbs"); };
+  $("viewWays").onchange = (e) => { settings.cycleways = e.target.checked; saveSettings(); applyView(); };
+  document.querySelectorAll("[data-theme-set]").forEach((b) => (b.onclick = () => { settings.theme = b.dataset.themeSet; saveSettings(); applyTheme(); }));
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+  window.addEventListener("resize", () => mapView.resize());
+  applyTheme();
   $("gUp").onclick = () => shift(1);
   $("gDown").onclick = () => shift(-1);
   $("btnDemo").onclick = () => loadRoute(demoRoute());
@@ -935,7 +981,10 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   // el 3D no se dibuja si no se ve (otra página en el móvil o el panel del trofeo encima): ahorra batería
-  if (ui.sceneVisible && !dash?.isOpen && !document.hidden) { scene?.setGhost(ghostDist()); scene?.update(dt, sim.dist, sim.v, sim.input.cadence); }
+  if (ui.sceneVisible && !dash?.isOpen && !document.hidden) { 
+    if (document.body.classList.contains("map-on")) mapView.update(dt, sim.dist);
+    else { scene?.setGhost(ghostDist()); scene?.update(dt, sim.dist, sim.v, sim.input.cadence); }
+  }
   if (sim.dist !== lastMapDist) { lastMapDist = sim.dist; minimap.update(sim.dist); }
   updateHud(dt);
   requestAnimationFrame(frame);
@@ -1040,7 +1089,7 @@ async function remoteInit() {
 }
 
 // ---------- arranque ----------
-export const VERSION = "20261222f";
+export const VERSION = "20261223f";
 window.addEventListener("error", (e) => { log(`Error: ${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})`, "error"); toast(`Error: ${e.message}`, 5000); });
 window.addEventListener("unhandledrejection", (e) => { const m = e.reason?.message || String(e.reason); log(`Error: ${m}`, "error"); toast(`Error: ${m}`, 5000); });
 let dash;
@@ -1065,9 +1114,9 @@ async function init() {
   setConnPill();
   updateLevelPill();
   try {
-    const { Scene3D } = await import("./scene3d.js?v=20261222f");
+    const { Scene3D } = await import("./scene3d.js?v=20261223f");
     scene = new Scene3D($("scene"));
-    if (location.search.includes("perf")) window.__ps = { scene, sim, ui };
+    if (location.search.includes("perf")) window.__ps = { scene, sim, ui, mapView };
     applySettings();
     applyRewards();
   } catch (e) {

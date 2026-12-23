@@ -170,6 +170,9 @@ export class Route {
     }
   }
 
+  /** ¿Existe de verdad en el mapa? (las de demostración y las del diseñador, no) */
+  get onMap() { return !this.synthetic && !this.demo; }
+
   _idx(d) {
     const f = Math.min(Math.max(d, 0), this.total) / this.step;
     const i = Math.min(this.n - 2, Math.floor(f));
@@ -253,5 +256,7 @@ export function demoRoute() {
     else if (d > 11000) ele += 45 + 10 * Math.sin(d / 300);
     pts.push({ lat: lat0 + y / ky, lon: lon0 + x / kx, ele });
   }
-  return new Route("Demo: Puerto inventado (14 km)", pts);
+  const route = new Route("Demo: Puerto inventado (14 km)", pts);
+  route.demo = true;
+  return route;
 }

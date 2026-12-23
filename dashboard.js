@@ -1,17 +1,17 @@
 // Ventana del entrenador: plan, entrenamientos, progreso, medallas y diseñador de rutas.
 
-import { GOALS, generatePlan, replan, itemStatus, swapToRecovery, advice } from "./coach.js?v=20261222f";
-import { WORKOUTS, buildWorkout, workoutTss, stepPower } from "./workouts.js?v=20261222f";
-import { weekSummary, fitnessSeries, formState, weekly, totals, records, BEST_DURATIONS, DURATION_NAMES, dayKey, parseDay, addDays } from "./analytics.js?v=20261222f";
-import { BADGES, levelInfo, JERSEYS, FRAMES, isUnlocked, needText, nearestBadges, xpForLevel } from "./gamification.js?v=20261222f";
-import { PROFILES, TEMPLATES, DEFAULT_SPEC, generateRoute, estimateTime, routeToGpx } from "./designer.js?v=20261222f";
-import { lineChart, barChart, drawWorkout, ZONES } from "./charts.js?v=20261222f";
-import { Profile } from "./widgets.js?v=20261222f";
-import { trackIds } from "./export.js?v=20261222f";
-import { libraryItems, routeStats, profileSvg, LEVELS } from "./library.js?v=20261222f";
-import { CLIMBS, climbRoute } from "./climbs.js?v=20261222f";
-import { GOAL_TYPES, goalTitle, evaluate, goalAdvice } from "./goals.js?v=20261222f";
-import { gcol, hms } from "./pages.js?v=20261222f";
+import { GOALS, generatePlan, replan, itemStatus, swapToRecovery, advice } from "./coach.js?v=20261223f";
+import { WORKOUTS, buildWorkout, workoutTss, stepPower } from "./workouts.js?v=20261223f";
+import { weekSummary, fitnessSeries, formState, weekly, totals, records, BEST_DURATIONS, DURATION_NAMES, dayKey, parseDay, addDays } from "./analytics.js?v=20261223f";
+import { BADGES, levelInfo, JERSEYS, FRAMES, isUnlocked, needText, nearestBadges, xpForLevel } from "./gamification.js?v=20261223f";
+import { PROFILES, TEMPLATES, DEFAULT_SPEC, generateRoute, estimateTime, routeToGpx } from "./designer.js?v=20261223f";
+import { lineChart, barChart, drawWorkout, ZONES } from "./charts.js?v=20261223f";
+import { Profile } from "./widgets.js?v=20261223f";
+import { trackIds } from "./export.js?v=20261223f";
+import { libraryItems, routeStats, profileSvg, LEVELS } from "./library.js?v=20261223f";
+import { CLIMBS, climbRoute } from "./climbs.js?v=20261223f";
+import { GOAL_TYPES, goalTitle, evaluate, goalAdvice } from "./goals.js?v=20261223f";
+import { gcol, hms } from "./pages.js?v=20261223f";
 
 const n1 = (x) => Number(x).toLocaleString("es-ES", { maximumFractionDigits: 1 });
 const hmsIn = (s) => { s = Math.round(s); return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
@@ -731,7 +731,7 @@ export class Dashboard {
     svg.setAttribute("viewBox", `${-pad} ${-pad} ${span + 2 * pad} ${span + 2 * pad}`);
     svg.innerHTML = `<path d="${d}" fill="none" stroke="#ff5722" stroke-width="${span / 90}" stroke-linejoin="round"/>
       <circle cx="${route.x[0] - minx}" cy="${maxy - route.y[0]}" r="${span / 45}" fill="#338ced"/>
-      <circle cx="${route.x[route.n - 1] - minx}" cy="${maxy - route.y[route.n - 1]}" r="${span / 60}" fill="#fff"/>`;
+      <circle cx="${route.x[route.n - 1] - minx}" cy="${maxy - route.y[route.n - 1]}" r="${span / 60}" fill="var(--fg)"/>`;
     let mg = 0;
     for (const g of route.grade) mg = Math.max(mg, g);
     const t = estimateTime(route, this.app.physics, this.ftp * 0.75);

@@ -1,9 +1,10 @@
 /**
  * Puertos famosos: perfil kilómetro a kilómetro (pendiente media de cada km, aproximada
- * a partir de las altimetrías publicadas). El trazado en planta es inventado; la subida,
- * su longitud, su desnivel y dónde están las rampas se parecen a la real.
+ * a partir de las altimetrías publicadas) sobre el trazado real de la carretera
+ * (OpenStreetMap), de modo que se pueden ver en el mapa y en las fotos de satélite.
  */
-import { routeFromGrades } from "./designer.js?v=20261222f";
+import { Route, haversine } from "./route.js?v=20261223f";
+import { TRACKS, decode } from "./climbtracks.js?v=20261223f";
 
 export const CLIMBS = [
   { id: "angliru", name: "Angliru", from: "desde Riosa", region: "Asturias", len: 12.5, gain: 1245, top: 1573,
@@ -58,7 +59,7 @@ export function climbKms(c) {
 
 export function climbMax(c) { return Math.max(...climbKms(c).map((x) => x.pct)); }
 
-/** Crea la ruta del puerto: 600 m de aproximación llana y la subida */
+/** Crea la ruta del puerto: unos 600 m de aproximación llana y la subida */
 export function climbRoute(c) {
   const dx = 20;
   const kms = climbKms(c);
@@ -84,7 +85,24 @@ export function climbRoute(c) {
     const err = k.pct / 100 - seg.reduce((a, b) => a + b, 0) / steps;
     for (let j = g.length - steps; j < g.length; j++) g[j] += err;
   });
-  const route = routeFromGrades(`${c.name} (${c.from})`, g, { dx, e0: c.top - c.gain, seed });
+  // altitud acumulada del perfil, repartida a lo largo de la carretera real
+  const ele = [c.top - c.gain];
+  for (const x of g) ele.push(ele[ele.length - 1] + x * dx);
+  const line = decode(TRACKS[c.id]);
+  const cum = [0];
+  for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + haversine(...line[i - 1], ...line[i]));
+  const total = cum[cum.length - 1], pts = [];
+  for (let d = 0, i = 0; d <= total; d += 10) {
+    while (i < line.length - 2 && cum[i + 1] < d) i++;
+    const t = (d - cum[i]) / (cum[i + 1] - cum[i] || 1);
+    const f = Math.min(ele.length - 1.001, (d / total) * (ele.length - 1)), k = Math.floor(f);
+    pts.push({
+      lat: line[i][0] + (line[i + 1][0] - line[i][0]) * t,
+      lon: line[i][1] + (line[i + 1][1] - line[i][1]) * t,
+      ele: ele[k] + (ele[k + 1] - ele[k]) * (f - k),
+    });
+  }
+  const route = new Route(`${c.name} (${c.from})`, pts, { smoothMeters: 20, maxGrade: 0.3 });
   route.climbId = c.id;
   return route;
 }

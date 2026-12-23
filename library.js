@@ -2,8 +2,8 @@
  * Biblioteca de rutas: puertos famosos, rutas tipo y tus rutas guardadas, con su
  * distancia, desnivel, dureza y tiempo estimado a tu ritmo, para filtrar y ordenar.
  */
-import { CLIMBS, climbRoute } from "./climbs.js?v=20261222f";
-import { generateRoute, estimateTime } from "./designer.js?v=20261222f";
+import { CLIMBS, climbRoute } from "./climbs.js?v=20261223f";
+import { generateRoute, estimateTime } from "./designer.js?v=20261223f";
 
 export const LEVELS = ["Suave", "Media", "Dura", "Muy dura", "Extrema"];
 

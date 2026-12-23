@@ -177,12 +177,12 @@ export function drawWorkout(canvas, workout, ftp, progress = null, stepPower) {
     t += s.d;
   }
   // línea del FTP
-  g.strokeStyle = "rgba(255,255,255,0.35)"; g.setLineDash([4, 4]);
+  g.strokeStyle = "rgba(120,130,142,0.9)"; g.setLineDash([4, 4]);
   g.beginPath(); g.moveTo(0, h - (ftp / maxP) * h); g.lineTo(w, h - (ftp / maxP) * h); g.stroke();
   g.setLineDash([]);
   if (progress != null) {
-    g.fillStyle = "rgba(0,0,0,0.45)";
+    g.fillStyle = "rgba(120,130,142,0.5)";
     g.fillRect(0, 0, progress * w, h);
-    g.fillStyle = "#fff"; g.fillRect(progress * w - 1, 0, 2, h);
+    g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--fg") || "#fff"; g.fillRect(progress * w - 1, 0, 2, h);
   }
 }

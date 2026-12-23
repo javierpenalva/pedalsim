@@ -1,41 +1,53 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#0a0c0f">
+  <meta name="theme-color" content="#f2f4f7">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <script>
+    // tema antes de pintar nada, para que no parpadee
+    (function () {
+      var t = "light";
+      try { t = JSON.parse(localStorage.getItem("pedalsim.settings") || "{}").theme || "light"; } catch (e) { /* */ }
+      if (t === "auto") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.dataset.theme = t;
+      document.querySelector("meta[name=theme-color]").content = t === "dark" ? "#0a0c0f" : "#f2f4f7";
+    })();
+  </script>
   <title>PedalSim · Rodillo virtual</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='25' cy='70' r='20' fill='none' stroke='%23ff5722' stroke-width='8'/><circle cx='75' cy='70' r='20' fill='none' stroke='%23ff5722' stroke-width='8'/><path d='M25 70 L45 35 L75 70 M45 35 L65 35' stroke='%23ff5722' stroke-width='8' fill='none'/></svg>">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <!-- Precarga: el navegador baja todos los módulos a la vez en vez de uno tras otro -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js">
-  <link rel="modulepreload" href="main.js?v=20261222f">
-  <link rel="modulepreload" href="alerts.js?v=20261222f">
-  <link rel="modulepreload" href="analytics.js?v=20261222f">
-  <link rel="modulepreload" href="charts.js?v=20261222f">
-  <link rel="modulepreload" href="climbs.js?v=20261222f">
-  <link rel="modulepreload" href="coach.js?v=20261222f">
-  <link rel="modulepreload" href="dashboard.js?v=20261222f">
-  <link rel="modulepreload" href="designer.js?v=20261222f">
-  <link rel="modulepreload" href="export.js?v=20261222f">
-  <link rel="modulepreload" href="gamification.js?v=20261222f">
-  <link rel="modulepreload" href="ghost.js?v=20261222f">
-  <link rel="modulepreload" href="goals.js?v=20261222f">
-  <link rel="modulepreload" href="library.js?v=20261222f">
-  <link rel="modulepreload" href="pages.js?v=20261222f">
-  <link rel="modulepreload" href="physics.js?v=20261222f">
-  <link rel="modulepreload" href="route.js?v=20261222f">
-  <link rel="modulepreload" href="simulator.js?v=20261222f">
-  <link rel="modulepreload" href="store.js?v=20261222f">
-  <link rel="modulepreload" href="trainers.js?v=20261222f">
-  <link rel="modulepreload" href="widgets.js?v=20261222f">
-  <link rel="modulepreload" href="workouts.js?v=20261222f">
-  <link rel="modulepreload" href="scene3d.js?v=20261222f">
-  <link rel="stylesheet" href="style.css?v=20261222f">
-  <link rel="stylesheet" href="ride.css?v=20261222f">
+  <link rel="modulepreload" href="main.js?v=20261223f">
+  <link rel="modulepreload" href="alerts.js?v=20261223f">
+  <link rel="modulepreload" href="analytics.js?v=20261223f">
+  <link rel="modulepreload" href="charts.js?v=20261223f">
+  <link rel="modulepreload" href="climbs.js?v=20261223f">
+  <link rel="modulepreload" href="climbtracks.js?v=20261223f">
+  <link rel="modulepreload" href="coach.js?v=20261223f">
+  <link rel="modulepreload" href="mapview.js?v=20261223f">
+  <link rel="modulepreload" href="dashboard.js?v=20261223f">
+  <link rel="modulepreload" href="designer.js?v=20261223f">
+  <link rel="modulepreload" href="export.js?v=20261223f">
+  <link rel="modulepreload" href="gamification.js?v=20261223f">
+  <link rel="modulepreload" href="ghost.js?v=20261223f">
+  <link rel="modulepreload" href="goals.js?v=20261223f">
+  <link rel="modulepreload" href="library.js?v=20261223f">
+  <link rel="modulepreload" href="pages.js?v=20261223f">
+  <link rel="modulepreload" href="physics.js?v=20261223f">
+  <link rel="modulepreload" href="route.js?v=20261223f">
+  <link rel="modulepreload" href="simulator.js?v=20261223f">
+  <link rel="modulepreload" href="store.js?v=20261223f">
+  <link rel="modulepreload" href="trainers.js?v=20261223f">
+  <link rel="modulepreload" href="widgets.js?v=20261223f">
+  <link rel="modulepreload" href="workouts.js?v=20261223f">
+  <link rel="modulepreload" href="scene3d.js?v=20261223f">
+  <link rel="stylesheet" href="style.css?v=20261223f">
+  <link rel="stylesheet" href="ride.css?v=20261223f">
   <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script type="importmap">
     { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" } }
@@ -43,6 +55,7 @@
 </head>
 <body>
   <div id="scene"></div>
+  <div id="mapview" class="hidden"></div>
 
   <!-- Pantalla de pedaleo: páginas que se deslizan (en el móvil) o columnas (en PC/iPad tumbado) -->
   <div id="ride">
@@ -59,6 +72,12 @@
     <div id="pager">
       <!-- 1 · Rodar -->
       <section class="pg pg-ride" data-title="Rodar">
+        <div class="view-ctl">
+          <button id="btnView" title="Cambiar vista: 3D, satélite o mapa (V)" aria-label="Cambiar vista"><svg viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5zM3 12.5l9 5 9-5M3 16.8l9 5 9-5"/></svg></button>
+          <button id="btnZoomIn" class="map-only" aria-label="Acercar el mapa"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button id="btnZoomOut" class="map-only" aria-label="Alejar el mapa"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+        </div>
+        <div id="mapAttr" class="map-attr map-only"></div>
         <div class="r-scene-tags" aria-hidden="true"><span class="gpill" id="rGrade2">0,0 %</span></div>
         <div class="r-panel">
         <div class="r-top">
@@ -271,6 +290,8 @@
     </section>
 
     <section id="tSettings" class="tab">
+      <h3>Aspecto</h3>
+      <div class="seg ios-seg" id="sTheme"><button data-theme-set="light">Claro</button><button data-theme-set="dark">Oscuro</button><button data-theme-set="auto">Automático</button></div>
       <h3>Cómo se siente</h3>
       <div class="card">
         <label>Modo de control<select id="sMode"></select></label>
@@ -306,6 +327,7 @@
         <div class="glist"><label class="grow tog"><span class="gt"><b>Cambio secuencial</b><small>Dos botones recorren todas las marchas</small></span><input type="checkbox" id="sSeq" class="sw"></label></div>
       </details>
       <p class="caption">El maillot y el cuadro se eligen en el trofeo → Medallas.</p>
+      <p class="caption">Mapas: © colaboradores de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, CyclOSM, OpenTopoMap, Waymarked Trails, IGN España (PNOA), IGN Francia y EOX. Relieve: Terrain Tiles de AWS. Texturas y plantas: Poly Haven (CC0).</p>
       <div class="row"><button id="btnKeys" class="desk-only">Atajos de teclado</button><button id="btnResetSettings" class="ghost">Restablecer ajustes</button></div>
     </section>
 
@@ -324,6 +346,19 @@
     </section>
   </nav>
 
+  <!-- Elegir vista: simulación, satélite o mapas -->
+  <div id="viewSheet" class="modal hidden">
+    <div class="card sheet">
+      <div class="sheet-h"><h2>Vista</h2><button id="viewClose" class="nav-close" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div id="viewNote" class="hidden">
+        <p>Esta ruta es inventada, así que no existe en ningún mapa. Elige un puerto famoso o abre un GPX para verla en satélite.</p>
+        <button id="viewRoutes" class="primary">Ver los puertos</button>
+      </div>
+      <div id="viewList" class="glist"></div>
+      <div class="glist"><label class="grow tog"><span class="gt"><b>Rutas ciclistas señalizadas</b><small>EuroVelo, vías verdes y rutas locales sobre el mapa</small></span><input type="checkbox" id="viewWays" class="sw"></label></div>
+    </div>
+  </div>
+
   <div id="help" class="modal hidden">
     <div class="card">
       <h2>Atajos</h2>
@@ -334,6 +369,7 @@
         <tr><td><kbd>Q</kbd> / <kbd>A</kbd></td><td>Plato grande / pequeño</td></tr>
         <tr><td><kbd>W</kbd> / <kbd>S</kbd> / <kbd>X</kbd></td><td>Rodillo simulado: más / menos cadencia / parar</td></tr>
         <tr><td><kbd>C</kbd></td><td>Cambiar cámara</td></tr>
+        <tr><td><kbd>V</kbd></td><td>Cambiar vista: 3D, satélite o mapas</td></tr>
         <tr><td><kbd>P</kbd></td><td>Perfil: ruta completa o próximos 3 km</td></tr>
         <tr><td><kbd>M</kbd></td><td>Mostrar / ocultar menú</td></tr>
         <tr><td><kbd>F</kbd></td><td>Pantalla completa</td></tr>
@@ -375,6 +411,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="main.js?v=20261222f"></script>
+  <script type="module" src="main.js?v=20261223f"></script>
 </body>
 </html>

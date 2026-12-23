@@ -362,8 +362,8 @@ export class RideUI {
     const id = "c" + Math.random().toString(36).slice(2, 8);
     const cp = el(el(svg, "defs", {}), "clipPath", { id });
     const rect = el(cp, "rect", { x: 0, y: 0, width: 0, height: h });
-    if (dim) el(svg, "polygon", { points: area(d0, d1), fill: "#1e242b", "clip-path": `url(#${id})` });
-    el(svg, "line", { x1: 0, x2: w, y1: base + 0.5, y2: base + 0.5, stroke: "#262d35" });
+    if (dim) el(svg, "polygon", { points: area(d0, d1), fill: "var(--fill)", "clip-path": `url(#${id})` });
+    el(svg, "line", { x1: 0, x2: w, y1: base + 0.5, y2: base + 0.5, stroke: "var(--line)" });
     if (labels) for (const s of segs) {
       const xm = (X(s.a) + X(s.b)) / 2;
       if (X(s.b) - X(s.a) < 22) continue;
@@ -376,8 +376,8 @@ export class RideUI {
       el(svg, "text", { x: 0, y: h - 2, class: "ax" }, `${f0(lo)} m`);
       el(svg, "text", { x: w, y: h - 2, class: "ax", "text-anchor": "end" }, `${f0(hi)} m`);
     }
-    const line = el(svg, "line", { x1: 0, x2: 0, y1: 0, y2: base, stroke: "#fff", "stroke-width": 1.5 });
-    const dot = el(svg, "circle", { cx: 0, cy: 0, r: 6, fill: "#ff5b1f", stroke: "#0a0c0f", "stroke-width": 2.5 });
+    const line = el(svg, "line", { x1: 0, x2: 0, y1: 0, y2: base, stroke: "var(--fg)", "stroke-width": 1.5 });
+    const dot = el(svg, "circle", { cx: 0, cy: 0, r: 6, fill: "#ff5b1f", stroke: "var(--card)", "stroke-width": 2.5 });
     return { X, Y, rect, line, dot, d0, d1, svg };
   }
 
@@ -440,7 +440,7 @@ export class RideUI {
       svg._w = w; svg.innerHTML = ""; svg.setAttribute("viewBox", `0 0 ${w} 22`);
       const edges = [0, 0.55, 0.75, 0.9, 1.05, 1.2, 1.5];
       svg._rects = ZONES.map((z, i) => el(svg, "rect", { x: (edges[i] / 1.5) * w + (i ? 1 : 0), y: 9, width: ((edges[i + 1] - edges[i]) / 1.5) * w - 2, height: 8, rx: 2, fill: z.c }));
-      svg._tri = el(svg, "path", { d: "M-6,0h12l-6,7z", fill: "#fff" });
+      svg._tri = el(svg, "path", { d: "M-6,0h12l-6,7z", fill: "var(--fg)" });
     }
     const zi = Math.max(0, zoneOf(pw, ftp));
     svg._rects.forEach((r, i) => r.setAttribute("opacity", i === zi ? 1 : 0.3));
@@ -463,7 +463,7 @@ export class RideUI {
       el(svg, "polygon", { points: `${X(0)},${h - pb} ${line} ${w},${h - pb}`, fill: "rgba(234,179,8,.14)" });
       el(svg, "polyline", { points: line, fill: "none", stroke: "#eab308", "stroke-width": 2, "stroke-linejoin": "round" });
     }
-    el(svg, "line", { x1: 0, x2: w, y1: h - pb + 0.5, y2: h - pb + 0.5, stroke: "#262d35" });
+    el(svg, "line", { x1: 0, x2: w, y1: h - pb + 0.5, y2: h - pb + 0.5, stroke: "var(--line)" });
     el(svg, "text", { x: 0, y: h - 2, class: "ax" }, "−10 min");
     el(svg, "text", { x: w, y: h - 2, class: "ax", "text-anchor": "end" }, "ahora");
   }
